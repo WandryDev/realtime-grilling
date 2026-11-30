@@ -135,7 +135,7 @@ Windows пока не подписан: при первом запуске Smart
 
 Ruleset разрешает мерж в `main` только через PR, когда:
 
-- зелёные проверки CI (`Frontend`, `Rust format`, `Rust (macos-latest)`, `Rust (windows-latest)`) и статус `CodeRabbit`;
+- зелёные проверки CI (`Frontend`, `Rust`) и статус `CodeRabbit`. `Rust` в PR — это Linux и только если PR меняет Rust-часть (`src-tauri/`, `.cargo/`, `src/bindings.ts`, `analytics/contract/`, `spikes/`); macOS и Windows проверяются на `main` перед сборкой релиза;
 - закрыты все inline-треды ревью, то есть actionable-комментарии CodeRabbit. Nitpick-замечания попадают в summary и мерж не блокируют.
 
 CodeRabbit настроен в `.coderabbit.yaml`: профиль `quiet`, ревью на русском, без замечаний по стилю и линту (их ловит CI), сгенерированный и вендорный код исключён.

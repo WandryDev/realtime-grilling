@@ -13,9 +13,46 @@ concurrency:
 permissions:
   contents: read
 
+# Actions minutes: a macOS minute costs ten Linux minutes, a Windows minute two.
+# So in a pull request:
+# - the release PR of changesets (a version bump and CHANGELOG.md) runs nothing:
+#   its merge runs the whole CI on main before anything is built;
+# - the Rust jobs run only when the PR touches what they check (`changes`), and on
+#   Linux only. macOS and Windows run on main, before a release is built.
+# Skipped jobs pass the required checks; `Rust` (`rust-result`) stands for all
+# the Rust jobs there.
+
 jobs:
+  changes:
+    name: Changes
+    if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # What the Rust jobs read: the crate, its Cargo config, the TypeScript
+      # contracts `cargo test` regenerates, the spike a test includes, this file.
+      - name: Files of the pull request
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files=$(git diff --name-only "$BASE...$HEAD")
+          echo "$files"
+          if grep -qE '^(src-tauri/|\.cargo/|src/bindings\.ts$|analytics/contract/|spikes/|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
   frontend:
     name: Frontend
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +79,7 @@ jobs:
   # (call-analytics). Biome checks them with the rest in `frontend`.
   analytics:
     name: Analytics
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     # The server's tests run on a real Postgres.
     services:
@@ -77,6 +115,7 @@ jobs:
   # check yet: it joins the ruleset after a couple of weeks without flakes.
   e2e:
     name: E2E
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -106,6 +145,9 @@ jobs:
 
   rust-fmt:
     name: Rust format
+    needs: changes
+    # `!cancelled()`: on main `changes` is skipped, and that must not skip this job.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -118,11 +160,14 @@ jobs:
 
   rust:
     name: Rust (${{ matrix.platform }})
-    # Lint and test on the platforms we ship, so macOS/Windows-only code is covered.
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
+    # Pull requests: Linux. Main: also the platforms we ship, so macOS/Windows-only
+    # code is covered before a release; its Linux run keeps the cache of the PRs warm.
     strategy:
       fail-fast: false
       matrix:
-        platform: [ macos-latest, windows-latest ]
+        platform: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.platform }}
     defaults:
       run:
@@ -151,6 +196,14 @@ jobs:
           # rebuild it for that variable alone.
           prefix-key: v1-rust
 
+      # Tauri's system libraries (WebKitGTK, the tray) and ALSA for cpal.
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev libasound2-dev > /dev/null
+
       # tauri::generate_context! requires `frontendDist` to exist at compile time.
       - run: mkdir -p out
 
@@ -168,13 +221,29 @@ jobs:
       # `cargo test` regenerates src/bindings.ts (export_bindings); a diff means
       # the committed TypeScript contract is stale.
       - name: Bindings up to date
-        if: matrix.platform == 'macos-latest'
+        if: runner.os == 'Linux'
         run: git diff --exit-code src/bindings.ts
 
       # `cargo test` exports the analytics contract too (generated.ts and a
       # sample of each event); a change or a new file means it is stale.
       - name: Analytics contract up to date
-        if: matrix.platform == 'macos-latest'
+        if: runner.os == 'Linux'
         run: |
           git status --porcelain analytics/contract
           test -z "$(git status --porcelain analytics/contract)"
+
+  # The one required check of the Rust jobs: their names change with the matrix, and
+  # a skipped matrix job does not report under its platform's name. It runs only to
+  # fail; skipped, it passes.
+  rust-result:
+    name: Rust
+    needs: [ changes, rust-fmt, rust ]
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: A Rust job failed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          exit 1
