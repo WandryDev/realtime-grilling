@@ -207,13 +207,16 @@ jobs:
       # tauri::generate_context! requires `frontendDist` to exist at compile time.
       - run: mkdir -p out
 
+      # We don't ship Linux: what only macOS and Windows call (the mic watcher and
+      # the call's reaction to it) is unused there, so Linux allows `unused` and
+      # `needless_return`. macOS and Windows on main keep every warning an error.
       - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings ${{ runner.os == 'Linux' && '-A unused -A clippy::needless_return' || '' }}
 
       # The `grill-eval` example and the `eval` module outside the tests
       # (question-quality design.md, decision 1).
       - name: Clippy (eval)
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --features eval --all-targets --locked -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --features eval --all-targets --locked -- -D warnings ${{ runner.os == 'Linux' && '-A unused -A clippy::needless_return' || '' }}
 
       - name: Test
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
