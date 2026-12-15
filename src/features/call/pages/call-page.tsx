@@ -21,8 +21,9 @@ import { inTauri } from "@/effect/runtime";
 import {
   releaseMicDemo,
   subscribeToMicActivity,
-  useRecordingSignal,
+  useRecordingWarning,
 } from "@/features/recording/api";
+import { LIVE_LEVEL } from "@/features/recording/live-indicator";
 import { showFloatingWindow } from "@/features/shell/api";
 import { routes } from "@/lib/routes";
 import { useDemoState } from "@/lib/use-demo-state";
@@ -328,7 +329,8 @@ function LiveCallWindow({ demo }: { demo: CallDemoState | undefined }) {
   );
   const track = usePendingOperations();
   const { autoEnd } = useSettings();
-  const signal = useRecordingSignal();
+  // The levels are read by the indicator itself, not by the whole window.
+  const warning = useRecordingWarning();
 
   const finishing = Boolean(state.data.finishing);
   const fromBackend = state.backend !== null;
@@ -756,16 +758,16 @@ function LiveCallWindow({ demo }: { demo: CallDemoState | undefined }) {
       ...screen,
       call: {
         ...screen.call,
-        level: signal.level,
+        level: LIVE_LEVEL,
         participants:
           inTauri || session.participants.length > 0
             ? session.participants.join(", ")
             : screen.call.participants,
         project: projectName,
-        warning: signal.warning,
+        warning,
       },
     };
-  }, [projectName, session.participants, signal, state]);
+  }, [projectName, session.participants, state, warning]);
 
   return <CallScreen actions={actions} className="h-svh" data={data} />;
 }

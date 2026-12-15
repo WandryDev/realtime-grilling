@@ -1,11 +1,9 @@
 "use client";
 
 import { AppearScope } from "@grill/ui/appear";
-import {
-  AgentStatus,
-  type RecordingLevel,
-} from "@grill/ui/recording-indicator";
+import { AgentStatus } from "@grill/ui/recording-indicator";
 import { useCallback } from "react";
+import type { ShownLevel } from "@/features/recording/live-indicator";
 import { cn } from "@/lib/utils";
 
 import { FloatingSurface } from "../components/floating-surface";
@@ -54,7 +52,8 @@ type AgentState = "listening" | "thinking";
 
 /** What the recording indicator draws besides the time. */
 export interface OverlayRecording {
-  level: RecordingLevel | null;
+  /** `LIVE_LEVEL`: the indicator reads the recording's levels itself. */
+  level: ShownLevel;
   warning: string | null;
 }
 

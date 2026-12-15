@@ -1,6 +1,6 @@
 import type { ContextSource } from "@grill/ui/context-card";
 import type { QuestionHistoryStatus } from "@grill/ui/question-history";
-import type { RecordingLevel } from "@grill/ui/recording-indicator";
+import type { ShownLevel } from "@/features/recording/live-indicator";
 
 /*
  * Data shapes of the call window. Screens get them through props, the demo
@@ -12,8 +12,11 @@ import type { RecordingLevel } from "@grill/ui/recording-indicator";
 export interface CallInfo {
   /** "Завершить": black while the call runs, white while the mic is free. */
   endAction: "primary" | "secondary" | "hidden";
-  /** Live levels of "Я" and "Остальные" on the recording indicator. */
-  level?: RecordingLevel | null;
+  /**
+   * Levels of "Я" and "Остальные" on the recording indicator; `LIVE_LEVEL`:
+   * the recording's, read by the indicator itself.
+   */
+  level?: ShownLevel;
   participants: string;
   project: string;
   /** `stopped` grays the dot once the call is being wrapped up. */

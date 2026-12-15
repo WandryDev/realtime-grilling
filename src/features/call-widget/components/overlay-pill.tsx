@@ -1,10 +1,10 @@
 import { Button } from "@grill/ui/button";
 import { Counter } from "@grill/ui/counter";
-import {
-  RecordingIndicator,
-  type RecordingLevel,
-} from "@grill/ui/recording-indicator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@grill/ui/tooltip";
+import {
+  LiveRecordingIndicator,
+  type ShownLevel,
+} from "@/features/recording/live-indicator";
 import { cn } from "@/lib/utils";
 
 import { ExpandIcon } from "../icons";
@@ -40,8 +40,8 @@ export function OverlayPill({
   warning,
 }: {
   className?: string;
-  /** Live levels next to the recording dot. */
-  level?: RecordingLevel | null;
+  /** Levels next to the recording dot; `LIVE_LEVEL`: the recording's. */
+  level?: ShownLevel;
   onExpand?: () => void;
   openQuestions: number;
   time: string;
@@ -56,7 +56,7 @@ export function OverlayPill({
       className={cn("h-11 gap-3 pr-1.5 pl-4", className)}
       shape="pill"
     >
-      <RecordingIndicator
+      <LiveRecordingIndicator
         level={level}
         time={time}
         variant="inline"

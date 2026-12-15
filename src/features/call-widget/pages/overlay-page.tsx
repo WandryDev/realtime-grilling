@@ -39,8 +39,9 @@ import {
   type MicActivity,
   releaseMicDemo,
   subscribeToMicActivity,
-  useRecordingSignal,
+  useRecordingWarning,
 } from "@/features/recording/api";
+import { LIVE_LEVEL } from "@/features/recording/live-indicator";
 import { useOpenRoute } from "@/features/shell/api";
 import { resetLine } from "@/lib/agent-limit";
 import { routes } from "@/lib/routes";
@@ -552,7 +553,10 @@ function OverlayFlow({ demo }: { demo: DemoState | undefined }) {
     now
   );
   const micReleased = release !== null;
-  const signal = useRecordingSignal();
+  // The levels are read by the indicator itself: they don't redraw the
+  // whole overlay ~10 times a second.
+  const warning = useRecordingWarning();
+  const recording = useMemo(() => ({ level: LIVE_LEVEL, warning }), [warning]);
 
   const time = useCallTime(finalCheck ? OVERLAY.timeFinalCheck : OVERLAY.time);
   // The browser shows the demo call until one starts; Tauri never does.
@@ -651,7 +655,7 @@ function OverlayFlow({ demo }: { demo: DemoState | undefined }) {
         onExpand={expand}
         onOpenNewQuestion={expand}
         project={projectName}
-        recording={signal}
+        recording={recording}
         state={state}
         time={time}
       />
