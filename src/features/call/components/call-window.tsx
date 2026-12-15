@@ -2,7 +2,6 @@
 
 import { AppWindow, AppWindowBody } from "@grill/ui/app-window";
 import { Button } from "@grill/ui/button";
-import { RecordingIndicator } from "@grill/ui/recording-indicator";
 import {
   WindowSubtitle,
   WindowTitle,
@@ -17,6 +16,7 @@ import {
   useEffect,
   useMemo,
 } from "react";
+import { LiveRecordingIndicator } from "@/features/recording/live-indicator";
 import {
   WindowChromeEnd,
   WindowChromeStart,
@@ -197,7 +197,7 @@ export function CallTitlebar({
         </WindowTitle>
       </WindowTitlebarStart>
       <WindowTitlebarEnd>
-        <RecordingIndicator
+        <LiveRecordingIndicator
           aria-label={
             stopped
               ? `Запись остановлена, ${call.time}`

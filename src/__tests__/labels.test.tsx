@@ -85,9 +85,10 @@ describe("RecordingIndicator", () => {
       ...container.querySelectorAll(
         '[data-slot="recording-indicator-level-bar"] > span'
       ),
-    ].map((fill) => (fill as HTMLElement).style.height);
-    // Half of 12px for "Я", the 2px stub for silent "Остальные".
-    expect(fills).toEqual(["6px", "2px"]);
+    ].map((fill) => (fill as HTMLElement).style.transform);
+    // Half of 12px lit for "Я", the 2px stub for silent "Остальные": the
+    // fill moves down by what is not lit.
+    expect(fills).toEqual(["translateY(6px)", "translateY(10px)"]);
     expect(
       screen.getByRole("timer", { name: "Идёт запись, 24:18" })
     ).toBeDefined();

@@ -83,6 +83,7 @@ const { OverlayPage } = await import(
 );
 const { CallPage } = await import("@/features/call/pages/call-page");
 const { useCallSession } = await import("@/data/call-session");
+const { useRecordingLevel } = await import("@/features/recording/api");
 const { refreshProjects } = await import("@/data/projects");
 const { refreshSettings } = await import("@/data/settings");
 const { routes } = await import("@/lib/routes");
@@ -102,6 +103,19 @@ function invokedWith(command: string) {
 
 function listeners(event: string) {
   return fake.handlers.get(event)?.size ?? 0;
+}
+
+const RECORDING_NAME = /Идёт запись/u;
+
+/** The window shown or hidden, as WebKit reports it. */
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => state,
+  });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
 }
 
 /** Waits until a screen listens to `event`. */
@@ -126,6 +140,13 @@ function SessionProbe() {
   );
 }
 
+/** Reads the live levels like an indicator; counts its renders. */
+function LevelProbe({ onRender }: { onRender: () => void }) {
+  useRecordingLevel();
+  onRender();
+  return null;
+}
+
 function sessionText() {
   return screen.getByRole("status", { name: "Сессия" }).textContent;
 }
@@ -146,6 +167,8 @@ function countdown(app: string, minutes: number) {
 }
 
 beforeEach(async () => {
+  // Shown again, as jsdom has it (`setVisibility`).
+  Reflect.deleteProperty(document, "visibilityState");
   win.label = "widget";
   win.hide.mockClear();
   nav.push.mockReset();
@@ -488,6 +511,51 @@ describe("«Микрофон освободился» in the overlay", () => {
         document.querySelector('[data-slot="recording-indicator-level"]')
       ).not.toBeNull()
     );
+  });
+
+  it("draws a level only when its bars change, and takes none while hidden", async () => {
+    fake.recording = {
+      channels: { me: "ok", others: "ok" },
+      id: FIRST_RECORDING,
+      segmentation: "ok",
+      startedAt: Date.now(),
+      transcription: { state: "ok" },
+    };
+    startLiveCall({ recordingId: FIRST_RECORDING });
+    const rendered = vi.fn();
+    render(
+      <>
+        <OverlayPage />
+        <LevelProbe onRender={rendered} />
+      </>
+    );
+    await screen.findByRole("timer", { name: RECORDING_NAME });
+    await listening("recording-levels");
+
+    const fills = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-slot="recording-indicator-level-bar"] > span'
+        ),
+      ] as HTMLElement[];
+    act(() => fake.emit("recording-levels", { me: 1, others: 0 }));
+    await waitFor(() => expect(fills()).toHaveLength(2));
+    // The same bars (12px and the 2px stub): nobody is drawn again.
+    rendered.mockClear();
+    act(() => fake.emit("recording-levels", { me: 0.99, others: 0.01 }));
+    await act(() => Promise.resolve());
+    expect(rendered).not.toHaveBeenCalled();
+    act(() => fake.emit("recording-levels", { me: 0.5, others: 0 }));
+    await waitFor(() =>
+      expect(fills()[0]?.style.transform).toBe("translateY(6px)")
+    );
+    expect(rendered).toHaveBeenCalled();
+
+    // Hidden (the overlay toggled off): no levels until it shows again.
+    setVisibility("hidden");
+    await waitFor(() => expect(listeners("recording-levels")).toBe(0));
+    setVisibility("visible");
+    await listening("recording-levels");
   });
 });
 

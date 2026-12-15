@@ -1,5 +1,6 @@
 "use client";
 
+import { levelBarHeight } from "@grill/ui/recording-indicator";
 import { Effect, Stream } from "effect";
 import { useSyncExternalStore } from "react";
 
@@ -18,8 +19,8 @@ import {
  * React-facing side of the recorder (`./backend.ts`). The call records
  * through the call session (`src/data/call-session.ts`), so this is:
  * - subscribeToMicActivity / useMicApp: who holds the microphone;
- * - useRecordingSignal: the live levels and a channel's trouble, for the
- *   recording indicators;
+ * - useRecordingWarning / useRecordingLevel: a channel's trouble and the
+ *   live levels, for the recording indicators (`./live-indicator.tsx`);
  * - releaseMicDemo: the browser demo's meeting app lets the mic go.
  */
 
@@ -117,7 +118,7 @@ export function releaseMicDemo() {
 /* --------------------------------------------------------------- Signal */
 
 /** What the recording indicators draw besides the time. */
-export interface RecordingSignal {
+interface RecordingSignal {
   /** null before the first reading or when nothing is recorded. */
   level: RecordingLevels | null;
   /** A channel that doesn't capture as it should, said in words. */
@@ -151,6 +152,47 @@ export function recordingWarning(status: RecordingStatus): string | null {
   return parts.length > 0 ? parts.join(". ") : null;
 }
 
+/** Whether both levels draw the same bars, so the change can be skipped. */
+function sameBars(shown: RecordingLevels | null, next: RecordingLevels) {
+  return (
+    shown !== null &&
+    levelBarHeight(shown.me) === levelBarHeight(next.me) &&
+    levelBarHeight(shown.others) === levelBarHeight(next.others)
+  );
+}
+
+/**
+ * Runs `start` while the window is shown and stops it while it is hidden
+ * (the overlay toggled off, the main window closed to the tray): a hidden
+ * window takes no levels, and Rust sends them only to windows listening.
+ */
+function whileVisible(start: () => () => void): () => void {
+  if (typeof document === "undefined") {
+    return start();
+  }
+  let stop: (() => void) | null = null;
+  const sync = () => {
+    if (document.visibilityState === "hidden") {
+      stop?.();
+      stop = null;
+      return;
+    }
+    stop ??= start();
+  };
+  sync();
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    document.removeEventListener("visibilitychange", sync);
+    stop?.();
+    stop = null;
+  };
+}
+
+/*
+ * The status at once, then its changes; the levels (~10 Hz) while the
+ * window is visible, only those that draw other bars. A hidden window keeps
+ * the last level until it shows again and the next one comes.
+ */
 const signalFeed = sharedFeed<RecordingSignal>(NO_SIGNAL, (set) => {
   let signal = NO_SIGNAL;
   let recording = false;
@@ -158,36 +200,60 @@ const signalFeed = sharedFeed<RecordingSignal>(NO_SIGNAL, (set) => {
     signal = next;
     set(next);
   };
-  return runCancelable(
-    RecordingBackend.use((recorder) => {
-      const statuses = recorder.watchStatus.pipe(
-        Stream.map((status) => () => {
+  const stopStatus = runCancelable(
+    RecordingBackend.use((recorder) =>
+      Stream.runForEach(recorder.watchStatus, (status) =>
+        Effect.sync(() => {
           recording = status.id !== null;
           update({
             level: recording ? signal.level : null,
             warning: recordingWarning(status),
           });
         })
-      );
-      const levels = recorder.levels.pipe(
-        Stream.map((level) => () => {
-          if (recording) {
-            update({ ...signal, level });
-          }
-        })
-      );
-      return Stream.runForEach(Stream.merge(statuses, levels), (apply) =>
-        Effect.sync(apply)
-      );
-    }).pipe(Effect.catch(() => Effect.void))
+      )
+    ).pipe(Effect.catch(() => Effect.void))
   );
+  const stopLevels = whileVisible(() =>
+    runCancelable(
+      RecordingBackend.use((recorder) =>
+        Stream.runForEach(recorder.levels, (level) =>
+          Effect.sync(() => {
+            if (recording && !sameBars(signal.level, level)) {
+              update({ ...signal, level });
+            }
+          })
+        )
+      ).pipe(Effect.catch(() => Effect.void))
+    )
+  );
+  return () => {
+    stopLevels();
+    stopStatus();
+  };
 });
 
+const warningOf = () => signalFeed.get().warning;
+const levelOf = () => signalFeed.get().level;
+const noLevel = () => null;
+const notSubscribed = () => () => undefined;
+
 /**
- * The live levels of "Я" and "Остальные" and the channels' warning. The
- * window reads the status at once, then follows its changes and the
- * levels; nothing is drawn while nothing is recorded.
+ * The channels' warning (null when both capture). It changes with the
+ * status only: the levels don't redraw the component reading it.
  */
-export function useRecordingSignal(): RecordingSignal {
-  return useSharedFeed(signalFeed);
+export function useRecordingWarning(): string | null {
+  return useSyncExternalStore(signalFeed.subscribe, warningOf, () => null);
+}
+
+/**
+ * The live levels of "Я" and "Остальные"; null while nothing is recorded.
+ * They change up to 10 times a second: read them in the indicator itself
+ * (`LiveRecordingIndicator`), not in a screen. `enabled: false` reads none.
+ */
+export function useRecordingLevel(enabled = true): RecordingLevels | null {
+  return useSyncExternalStore(
+    enabled ? signalFeed.subscribe : notSubscribed,
+    enabled ? levelOf : noLevel,
+    noLevel
+  );
 }

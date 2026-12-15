@@ -12,12 +12,12 @@ import {
   QuestionTitle,
   QuestionTopic,
 } from "@grill/ui/question";
-import {
-  RecordingIndicator,
-  type RecordingLevel,
-} from "@grill/ui/recording-indicator";
 import { RowStatus } from "@grill/ui/row-status";
 import { type ComponentProps, type ReactNode, useCallback } from "react";
+import {
+  LiveRecordingIndicator,
+  type ShownLevel,
+} from "@/features/recording/live-indicator";
 import { cn } from "@/lib/utils";
 import { CollapseIcon, ExpandIcon, EyeOffIcon } from "../icons";
 import type { OverlayQuestionItem } from "../mock";
@@ -39,8 +39,8 @@ export function OverlayHeader({
 }: ComponentProps<"div"> & {
   /** Where the arrows lead: the call window. */
   callHref?: string;
-  /** Live levels next to the recording dot. */
-  level?: RecordingLevel | null;
+  /** Levels next to the recording dot; `LIVE_LEVEL`: the recording's. */
+  level?: ShownLevel;
   onCollapse?: () => void;
   project: string;
   time: string;
@@ -56,7 +56,7 @@ export function OverlayHeader({
       {...props}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <RecordingIndicator
+        <LiveRecordingIndicator
           level={level}
           time={time}
           variant="inline"

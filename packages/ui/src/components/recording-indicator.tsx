@@ -59,19 +59,32 @@ type RecordingIndicatorProps = React.ComponentProps<"span"> &
 const LEVEL_BAR_PX = 12
 const LEVEL_MIN_PX = 2
 
-function LevelBar({ channel, value }: { channel: string; value: number }) {
+/**
+ * The drawn height of a level bar in px. Two levels with the same heights
+ * draw the same bars: a live feed can skip the change.
+ */
+function levelBarHeight(value: number): number {
   const clamped = Math.min(1, Math.max(0, value))
+  return Math.max(LEVEL_MIN_PX, Math.round(clamped * LEVEL_BAR_PX))
+}
+
+/*
+ * The fill is the whole bar, moved down by what is not lit, and the track
+ * clips it. A level comes ~10 times a second: moving the fill is done by
+ * the compositor, where animating its height would lay out and repaint the
+ * window every frame (the overlay is a transparent window over the call).
+ */
+function LevelBar({ channel, value }: { channel: string; value: number }) {
+  const unlit = LEVEL_BAR_PX - levelBarHeight(value)
   return (
     <span
       data-slot="recording-indicator-level-bar"
       data-channel={channel}
-      className="flex h-3 w-[3px] items-end overflow-hidden rounded-full bg-border-strong"
+      className="flex h-3 w-[3px] overflow-hidden rounded-full bg-border-strong"
     >
       <span
-        className="w-full rounded-full bg-current transition-[height] duration-100 ease-out motion-reduce:transition-none"
-        style={{
-          height: Math.max(LEVEL_MIN_PX, Math.round(clamped * LEVEL_BAR_PX)),
-        }}
+        className="h-full w-full shrink-0 rounded-full bg-current transition-transform duration-100 ease-out motion-reduce:transition-none"
+        style={{ transform: `translateY(${unlit}px)` }}
       />
     </span>
   )
@@ -223,7 +236,12 @@ function AgentStatus({
   )
 }
 
-export { AgentStatus, RecordingIndicator, recordingIndicatorVariants }
+export {
+  AgentStatus,
+  levelBarHeight,
+  RecordingIndicator,
+  recordingIndicatorVariants,
+}
 export type {
   AgentState,
   AgentStatusTone,
