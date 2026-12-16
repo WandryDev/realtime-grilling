@@ -20,6 +20,7 @@ import {
   OP_NAMES,
   OUTCOME_NAMES,
   plural,
+  QUESTION_STATUS_NAMES,
   reasonText,
   STEP_NAMES,
   seconds,
@@ -645,7 +646,7 @@ export const DetailsHead = ({
       <Head
         sub={
           question
-            ? `создан ${clock(question.createdAt - start)} · ${STEP_NAMES[question.status] ?? (question.status === "open" ? "открыт" : question.status)}`
+            ? `создан ${clock(question.createdAt - start)} · ${QUESTION_STATUS_NAMES[question.status] ?? question.status}`
             : "ещё не пришёл"
         }
         title="Вопрос"
