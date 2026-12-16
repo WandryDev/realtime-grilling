@@ -130,6 +130,34 @@ pub fn last_autosaved(connection: &Connection) -> CommandResult<Option<String>> 
         .optional()?)
 }
 
+/// Whether some call's transcript was saved into `path`.
+pub fn is_saved_at(connection: &Connection, path: &str) -> CommandResult<bool> {
+    Ok(connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM transcript_exports WHERE path = ?1)",
+        [path],
+        |row| row.get(0),
+    )?)
+}
+
+/// `path` now holds the transcript of `call_id`: a call saved there before
+/// has no file any more, and its row goes.
+fn take_path(
+    connection: &Connection,
+    call_id: &str,
+    path: &str,
+) -> CommandResult<Vec<DataChanged>> {
+    let mut statement = connection.prepare(
+        "DELETE FROM transcript_exports WHERE path = ?1 AND call_id <> ?2 RETURNING call_id",
+    )?;
+    let rows = statement.query_map([path, call_id], |row| row.get(0))?;
+    let replaced: Vec<String> = rows.collect::<Result<_, _>>()?;
+    let mut events = Vec::new();
+    for id in &replaced {
+        events.extend(changed(connection, id, Change::Deleted)?);
+    }
+    Ok(events)
+}
+
 /// `waiting` → `saved` by the autosave. Nothing when the row is gone or no
 /// longer waits (the manager saved it by hand meanwhile).
 pub fn autosaved(
@@ -146,7 +174,9 @@ pub fn autosaved(
     if updated == 0 {
         return Ok(Vec::new());
     }
-    changed(connection, call_id, Change::Updated)
+    let mut events = take_path(connection, call_id, path)?;
+    events.extend(changed(connection, call_id, Change::Updated)?);
+    Ok(events)
 }
 
 /// `waiting` → `failed` with what the manager reads.
@@ -214,7 +244,9 @@ pub fn saved_by_hand(
            error = NULL, updated_at = excluded.updated_at",
         params![call_id, path, now_ms()],
     )?;
-    changed(connection, call_id, Change::Updated)
+    let mut events = take_path(connection, call_id, path)?;
+    events.extend(changed(connection, call_id, Change::Updated)?);
+    Ok(events)
 }
 
 #[cfg(test)]
@@ -298,6 +330,57 @@ mod tests {
         let off = call(&connection);
         calls::finish_stale(&connection, 6_000).unwrap();
         assert_eq!(state(&connection, &off), None);
+    }
+
+    /// A start cut short while it finishes the calls finishes them again.
+    #[test]
+    fn a_call_left_by_a_crash_ends_and_waits_together() {
+        let connection = open_in_memory().unwrap();
+        let live = call(&connection);
+        connection
+            .execute_batch(
+                "CREATE TEMP TRIGGER broken BEFORE INSERT ON main.transcript_exports
+                 BEGIN SELECT raise(ABORT, 'broken'); END;",
+            )
+            .unwrap();
+        assert!(calls::finish_stale(&connection, 5_000).is_err());
+        assert_ne!(
+            calls::get(&connection, &live).unwrap().status,
+            CallStatus::Finished
+        );
+
+        connection.execute_batch("DROP TRIGGER broken;").unwrap();
+        calls::finish_stale(&connection, 6_000).unwrap();
+        assert_eq!(state(&connection, &live), Some(ExportState::Waiting));
+    }
+
+    /// `transcript-export`, «Файл другого звонка заменён».
+    #[test]
+    fn a_file_belongs_to_the_last_call_saved_into_it() {
+        let connection = open_in_memory().unwrap();
+        let [first, second, third] = [(); 3].map(|()| call(&connection));
+        saved_by_hand(&connection, &first, "/a.md").unwrap();
+        let events = saved_by_hand(&connection, &second, "/a.md").unwrap();
+        let event = |id: &str, change| DataChanged::new(Entity::TranscriptExport, id, None, change);
+        assert_eq!(
+            events,
+            [
+                event(&first, Change::Deleted),
+                event(&second, Change::Updated)
+            ]
+        );
+        assert_eq!(state(&connection, &first), None);
+        assert!(is_saved_at(&connection, "/a.md").unwrap());
+
+        // The manager moved the file away, and its name was free again.
+        set_status(&connection, &third, CallStatus::Finished);
+        autosaved(&connection, &third, "/a.md").unwrap();
+        assert_eq!(state(&connection, &second), None);
+        assert_eq!(state(&connection, &third), Some(ExportState::Saved));
+
+        // Saved again into its own file.
+        saved_by_hand(&connection, &third, "/a.md").unwrap();
+        assert_eq!(state(&connection, &third), Some(ExportState::Saved));
     }
 
     /// `transcript-export`, «Первый запуск после обновления».

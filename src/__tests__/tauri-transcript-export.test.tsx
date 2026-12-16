@@ -86,6 +86,8 @@ const RETRY = { name: "Повторить" };
 const REFINE = { name: "Сделать точную транскрибацию" };
 const CLOSE = { name: "Закрыть" };
 const LOST_WARNING = /Без аудио её не будет/u;
+const CHECKING = /Проверяю, готова ли точная расшифровка/u;
+const NOT_CHECKED = /Не удалось проверить/u;
 const FILES_STAY = /останутся на диске/u;
 const FILE_GONE = /Файл перемещён или удалён/u;
 const NOT_DELETED = /Эти файлы Grill не удаляет/u;
@@ -497,6 +499,41 @@ describe("«Файл расшифровки»", () => {
     await user.click(dialog.getByRole("button", { name: "Удалить запись" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(card.getByRole("button", SAVE)).toBeTruthy();
+  });
+
+  it("deletes nothing before the recordings are read, and reads them again", async () => {
+    const user = userEvent.setup();
+    const callId = newCall();
+    recordings = [
+      recordingOf("r-unread", { pass: "live", transcriptState: "refining" }),
+    ];
+    file = { ...NO_FILE, availability: { kind: "notReady" } };
+    const failed = Promise.withResolvers<CallRecording[]>();
+    fake.answers.set("call_transcript", () => failed.promise);
+    search = new URLSearchParams({ id: callId });
+    render(
+      <Toaster>
+        <TranscriptPage />
+      </Toaster>
+    );
+
+    const remove = { name: "Удалить запись" };
+    await user.click(await screen.findByRole("button", remove));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    const confirm = () =>
+      dialog.getByRole<HTMLButtonElement>("button", remove).disabled;
+    expect(dialog.getByText(CHECKING)).toBeTruthy();
+    expect(confirm()).toBe(true);
+
+    failed.reject({ kind: "storage", message: "База занята" });
+    expect(await dialog.findByText(NOT_CHECKED)).toBeTruthy();
+    expect(confirm()).toBe(true);
+
+    fake.answers.set("call_transcript", () => recordings);
+    await user.click(dialog.getByRole("button", RETRY));
+    expect(await dialog.findByText(LOST_WARNING)).toBeTruthy();
+    expect(confirm()).toBe(false);
+    expect(ran("call_audio_delete")).toHaveLength(0);
   });
 });
 

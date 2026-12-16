@@ -420,9 +420,11 @@ pub fn last_setup(connection: &Connection) -> CommandResult<CallSetup> {
 /// call still `live` or `finishing` was left by a crash or a quit and
 /// becomes `finished`, ending when its last recording ended (at its start
 /// without recordings). Its transcript waits to be saved like that of any
-/// other call that ends. Returns the ids it changed.
+/// other call that ends: in one transaction, or a crash in between would
+/// leave a finished call nothing ever saves. Returns the ids it changed.
 pub fn finish_stale(connection: &Connection, now: i64) -> CommandResult<Vec<String>> {
-    let mut statement = connection.prepare(
+    let transaction = connection.unchecked_transaction()?;
+    let mut statement = transaction.prepare(
         "UPDATE calls
             SET status = 'finished',
                 ended_at = coalesce(
@@ -434,10 +436,12 @@ pub fn finish_stale(connection: &Connection, now: i64) -> CommandResult<Vec<Stri
     )?;
     let rows = statement.query_map([now], |row| row.get(0))?;
     let finished: Vec<String> = rows.collect::<Result<_, _>>()?;
+    drop(statement);
     for id in &finished {
-        super::analytics::call(connection, id, now)?;
-        transcript_exports::wait(connection, id)?;
+        super::analytics::call(&transaction, id, now)?;
+        transcript_exports::wait(&transaction, id)?;
     }
+    transaction.commit()?;
     Ok(finished)
 }
 

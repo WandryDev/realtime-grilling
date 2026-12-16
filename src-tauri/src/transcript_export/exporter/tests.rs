@@ -299,6 +299,71 @@ fn deleted_data_leaves_the_files_and_drops_what_will_never_be() {
     assert_eq!(fx.files(), files);
 }
 
+/// «Источник исчез во время записи»: the file is written, then the call is
+/// looked at once more.
+#[test]
+fn a_file_whose_call_changed_while_it_was_written_goes() {
+    let later = now_ms() + 400 * 24 * 60 * 60 * 1_000;
+    type Meanwhile = Box<dyn Fn(&FakeHost, &str, &Path)>;
+    let cases: [(&str, Meanwhile, Option<ExportState>, usize); 5] = [
+        (
+            "the call is deleted",
+            Box::new(|host, call, _| {
+                host.db(|db| calls::delete(db, call));
+            }),
+            None,
+            0,
+        ),
+        (
+            "the transcript is deleted",
+            Box::new(move |host, _, _| {
+                host.set("transcriptRetention", json!("90"));
+                host.db(|db| retention::purge_at(db, later));
+            }),
+            None,
+            0,
+        ),
+        (
+            "the autosave is off",
+            Box::new(|host, _, _| host.set(settings::TRANSCRIPT_AUTOSAVE, json!(false))),
+            None,
+            0,
+        ),
+        (
+            "saved by hand elsewhere",
+            Box::new(|host, call, _| {
+                host.db(|db| transcript_exports::saved_by_hand(db, call, "/Стол.md"));
+            }),
+            Some(ExportState::Saved),
+            0,
+        ),
+        (
+            "saved by hand into the same file",
+            Box::new(|host, call, path| {
+                let path = path.to_string_lossy();
+                host.db(|db| transcript_exports::saved_by_hand(db, call, &path));
+            }),
+            Some(ExportState::Saved),
+            1,
+        ),
+    ];
+    for (case, meanwhile, state, files) in cases {
+        let fx = Passes::new();
+        let (call, recording) = fx.host.call("Название");
+        fx.host.refine(&recording, &["Точная"]);
+        fx.host.finish(&call);
+        let Step::Write(draft) = fx.host.db(|db| step(db, &call)) else {
+            panic!("{case}: nothing to write");
+        };
+        let path = write(fx.host.as_ref(), &draft).unwrap();
+        meanwhile(&fx.host, &call, &path);
+        keep(fx.host.as_ref(), &call, &draft, &path).unwrap();
+        assert_eq!(fx.files().len(), files, "{case}");
+        assert_eq!(fx.state(&call), state, "{case}");
+        assert_eq!(fx.host.saved_count(), 0, "{case}");
+    }
+}
+
 /* The tasks */
 
 fn news(recording_id: &str, state: RefineState) -> TranscriptRefine {

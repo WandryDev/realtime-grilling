@@ -7,6 +7,7 @@ import type { CallRecording, RecordingPeaks } from "@/bindings";
 import {
   deleteCallAudio,
   recordingAudioUrl,
+  rereadCallTranscript,
   useCallCards,
   useCallQuestions,
   useCallTranscript,
@@ -403,6 +404,10 @@ function TranscriptOfCall({
     pause();
     setDialogOpen(true);
   }, [pause]);
+  const rereadRecordings = useCallback(
+    () => rereadCallTranscript(call.id),
+    [call.id]
+  );
   const confirmDelete = useCallback(async () => {
     setDialogOpen(false);
     // Through the recordings' store, so the other pages read it gone too.
@@ -507,7 +512,9 @@ function TranscriptOfCall({
         losesRefined={losesRefined(recordings)}
         onConfirm={confirmDelete}
         onOpenChange={setDialogOpen}
+        onReread={rereadRecordings}
         open={dialogOpen && !audioDeleted}
+        recordings={transcript.status}
       />
     </>
   );

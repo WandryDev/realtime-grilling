@@ -72,6 +72,25 @@ fn an_old_call_is_saved_where_the_manager_says() {
     assert!(!read_export(&host, &call).file_exists);
 }
 
+/// «Файл другого звонка заменён».
+#[test]
+fn a_file_replaced_by_another_call_is_no_longer_of_the_first() {
+    let host = FakeHost::new();
+    let path = host.dir.path().join("Стол.md");
+    let [first, second] = ["Первый", "Второй"].map(|title| {
+        let (call, recording) = host.call(title);
+        host.refine(&recording, &[title]);
+        host.finish(&call);
+        save_to(&host, &call, &path).unwrap();
+        call
+    });
+    assert!(fs::read_to_string(&path).unwrap().ends_with("Второй\n"));
+    let export = read_export(&host, &first);
+    assert_eq!(export.availability, TranscriptAvailability::Ready);
+    assert_eq!((export.state, export.path), (None, None));
+    assert!(read_export(&host, &second).file_exists);
+}
+
 /// «Только точная расшифровка».
 #[test]
 fn only_a_ready_transcript_is_saved_by_hand() {
@@ -357,7 +376,12 @@ fn the_second_pass_runs_again_and_a_new_call_is_then_saved() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(is(&new, TranscriptAvailability::NotReady));
     speech.paused.store(false, Ordering::SeqCst);
-    eventually("saved", || names(&folder).len() == 1);
+    // Not only the file: until its row says so the call can still lose it.
+    eventually("saved", || {
+        speech.db(|db| transcript_exports::get(db, &new).unwrap().unwrap().state)
+            == ExportState::Saved
+    });
+    assert_eq!(names(&folder).len(), 1);
 
     // From before the recognition, finished without the autosave.
     let (old, _) = call(false, TranscriptState::Skipped);

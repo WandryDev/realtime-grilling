@@ -249,20 +249,7 @@ fn settle(host: &dyn ExportHost, call_id: &str) -> CommandResult<()> {
     };
     // Outside the database: a slow disk must not hold the app.
     match write(host, &draft) {
-        Ok(path) => {
-            let path = path.to_string_lossy().into_owned();
-            let events = database(host, |db| transcript_exports::autosaved(db, call_id, &path))?;
-            // The manager saved it by hand meanwhile, or the call is gone.
-            let changed = !events.is_empty();
-            send(host, events);
-            if changed {
-                host.saved(TranscriptSaved {
-                    call_id: call_id.to_owned(),
-                    title: draft.name.title().to_owned(),
-                    path,
-                });
-            }
-        }
+        Ok(path) => keep(host, call_id, &draft, &path)?,
         Err(error) => {
             let message = error.to_string();
             send(
@@ -272,6 +259,67 @@ fn settle(host: &dyn ExportHost, call_id: &str) -> CommandResult<()> {
         }
     }
     Ok(())
+}
+
+/// What became of a file just written.
+enum Written {
+    Saved,
+    /// Nobody was told about it and no call is saved in it.
+    Unwanted,
+    /// The manager saved the call by hand into this very file.
+    Taken,
+}
+
+/// Looks at the call once more and records its new file. While it was being
+/// written the call or its transcript may have been deleted, the autosave
+/// turned off, or the transcript saved by hand: then the file goes.
+fn keep(host: &dyn ExportHost, call_id: &str, draft: &Draft, path: &Path) -> CommandResult<()> {
+    let saved_path = path.to_string_lossy().into_owned();
+    let (written, events) = database(host, |db| record(db, call_id, &saved_path))?;
+    send(host, events);
+    match written {
+        Written::Saved => host.saved(TranscriptSaved {
+            call_id: call_id.to_owned(),
+            title: draft.name.title().to_owned(),
+            path: saved_path,
+        }),
+        Written::Unwanted => {
+            if let Err(error) = fs::remove_file(path) {
+                eprintln!("grill: could not remove {}: {error}", path.display());
+            }
+        }
+        Written::Taken => {}
+    }
+    Ok(())
+}
+
+fn record(
+    connection: &Connection,
+    call_id: &str,
+    path: &str,
+) -> CommandResult<(Written, Vec<DataChanged>)> {
+    let transaction = connection.unchecked_transaction()?;
+    let (saved, events) = match step(&transaction, call_id) {
+        Ok(Step::Write(_)) => {
+            let events = transcript_exports::autosaved(&transaction, call_id, path)?;
+            (!events.is_empty(), events)
+        }
+        Ok(Step::Drop) => (
+            false,
+            transcript_exports::drop_waiting(&transaction, call_id)?,
+        ),
+        Ok(Step::Wait) | Err(CommandError::NotFound { .. }) => (false, Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let written = if saved {
+        Written::Saved
+    } else if transcript_exports::is_saved_at(&transaction, path)? {
+        Written::Taken
+    } else {
+        Written::Unwanted
+    };
+    transaction.commit()?;
+    Ok((written, events))
 }
 
 fn write(host: &dyn ExportHost, draft: &Draft) -> CommandResult<PathBuf> {
