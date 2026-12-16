@@ -23,6 +23,7 @@ use crate::{
         recordings,
         summaries::{CardPatch, SummaryCard},
     },
+    transcript_export,
 };
 
 /* Proposals (decision 8) */
@@ -238,7 +239,7 @@ pub async fn call_audio_delete(
     let refiner = app
         .try_state::<Refiner>()
         .map(|refiner| refiner.inner().clone());
-    audio::delete_call_audio(
+    let deleted = audio::delete_call_audio(
         &storage,
         &app,
         store,
@@ -246,5 +247,8 @@ pub async fn call_audio_delete(
         cache.inner().clone(),
         &call_id,
     )
-    .await
+    .await;
+    // Its transcript may have waited for the second pass.
+    transcript_export::wake(&app);
+    deleted
 }

@@ -104,5 +104,13 @@ describe("UpdateToast", () => {
     act(() => mockUpdates.set({ ...ready }));
     expect(screen.getAllByText("Готова версия 0.4.0")).toHaveLength(1);
     expect(screen.getByRole("button", RESTART)).toBeTruthy();
+
+    // It has no timer, so the cross closes it.
+    const user = userEvent.setup();
+    await user.hover(screen.getByRole("dialog"));
+    await user.click(await screen.findByRole("button", { name: "Закрыть" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Готова версия 0.4.0")).toBeNull()
+    );
   });
 });

@@ -5,7 +5,7 @@ import { useMemo } from "react";
 
 import type { Call, Value } from "@/bindings";
 import { appRuntime, inTauri } from "@/effect/runtime";
-import { pad2 } from "@/lib/clock";
+import { clockTime, dayAndTime, dayOfMonth, pad2 } from "@/lib/clock";
 import { diffPatch } from "@/lib/merge-patch";
 import { CallsData } from "./services/calls";
 import { MockDatabase } from "./services/mock-database";
@@ -70,20 +70,6 @@ const SHORT_MONTHS = [
   "ноя",
   "дек",
 ];
-const GENITIVE_MONTHS = [
-  "января",
-  "февраля",
-  "марта",
-  "апреля",
-  "мая",
-  "июня",
-  "июля",
-  "августа",
-  "сентября",
-  "октября",
-  "ноября",
-  "декабря",
-];
 const MONTH_HEADINGS = [
   "Январь",
   "Февраль",
@@ -137,8 +123,8 @@ function toCallEntry(call: Call, names: Map<string, string>): CallEntry {
   );
   const start = new Date(call.startedAt ?? call.createdAt);
   const month = start.getMonth();
-  const day = `${start.getDate()} ${GENITIVE_MONTHS[month]}`;
-  const time = `${pad2(start.getHours())}:${pad2(start.getMinutes())}`;
+  const day = dayOfMonth(start.getTime());
+  const time = clockTime(start.getTime(), false);
   const people = call.participantIds.flatMap((id) => {
     const name = names.get(id);
     return name ? [name] : [];
@@ -146,7 +132,7 @@ function toCallEntry(call: Call, names: Map<string, string>): CallEntry {
   return {
     record: {
       date: `${start.getDate()} ${SHORT_MONTHS[month]}`,
-      dateLabel: `${day}, ${time}`,
+      dateLabel: dayAndTime(start.getTime()),
       day,
       duration: formatDuration(
         (call.endedAt ?? start.getTime()) - start.getTime()

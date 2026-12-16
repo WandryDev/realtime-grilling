@@ -933,6 +933,7 @@ pub async fn storage_reopen(
         let _ = permissions::blocking(move || inputs.select(chosen)).await;
     }
     refiner.queue_unrefined().await;
+    crate::transcript_export::wake(&app);
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || shell::storage_opened(&handle, &settings))
         .await

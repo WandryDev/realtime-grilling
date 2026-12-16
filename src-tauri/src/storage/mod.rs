@@ -33,6 +33,7 @@ pub mod summaries;
               (speech-recognition tasks 5.1–5.2)"
 )]
 pub mod transcript;
+pub mod transcript_exports;
 
 use std::{
     fs,
@@ -84,6 +85,7 @@ const MIGRATION_LIST: &[M<'static>] = &[
     M::up(include_str!("../../migrations/0012_microphone_macbook.sql")),
     // Rebuilds `agent_calls`: runs with the foreign keys off.
     M::up(include_str!("../../migrations/0013_analytics_journal.sql")).foreign_key_check(),
+    M::up(include_str!("../../migrations/0014_transcript_exports.sql")),
 ];
 
 pub const MIGRATIONS: Migrations<'static> = Migrations::from_slice(MIGRATION_LIST);

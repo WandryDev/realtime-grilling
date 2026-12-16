@@ -621,6 +621,16 @@ export function RecordingCard({
   );
 }
 
+/** The second pass is not over: without the audio it never will be. */
+function DeleteRecordingWarning() {
+  return (
+    <p className="bg-contradiction-soft rounded-md px-4 py-3.5 text-sm">
+      Точная расшифровка ещё не готова. Без аудио её не будет, и сохранить
+      расшифровку в файл не получится.
+    </p>
+  );
+}
+
 /* Shared by the static dialog of /dev and the live one of the app */
 function DeleteRecordingMark() {
   return (
@@ -658,6 +668,7 @@ const DELETE_FOOTER_CLASS_NAME = "gap-3 [&>button]:h-10 [&>button]:px-[18px]";
 export function DeleteRecordingAlert({
   cancelRef,
   description = DELETE_RECORDING.description,
+  losesRefined = false,
   onConfirm,
   onOpenChange,
   open,
@@ -665,6 +676,8 @@ export function DeleteRecordingAlert({
   cancelRef: RefObject<HTMLButtonElement | null>;
   /** What goes: «Аудио 19 октября, 40 минут, 13 МБ, удалится …». */
   description?: string;
+  /** The refined transcript is not ready and goes with the audio. */
+  losesRefined?: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -677,6 +690,7 @@ export function DeleteRecordingAlert({
           <AlertDialogTitle>{DELETE_RECORDING.title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {losesRefined ? <DeleteRecordingWarning /> : null}
         <DeleteRecordingKeeps />
         <AlertDialogFooter className={DELETE_FOOTER_CLASS_NAME}>
           <AlertDialogCancel ref={cancelRef}>Отмена</AlertDialogCancel>

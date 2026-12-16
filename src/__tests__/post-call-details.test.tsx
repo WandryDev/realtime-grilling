@@ -1,7 +1,14 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CallRecording, TranscriptSegment } from "@/bindings";
+import type {
+  CallRecording,
+  TranscriptChannel,
+  TranscriptSegment,
+} from "@/bindings";
+import { clockTime } from "@/lib/clock";
+
+import turnsFixture from "../../src-tauri/src/transcript_export/turns.fixture.json";
 
 /*
  * «Детали звонка» on the demo records (`call-details`): the transcript of
@@ -118,6 +125,35 @@ describe("the transcript of a call", () => {
       ["client", "12:00:03", "Да. Мы готовы."],
       ["client", "12:30:02", "Продолжим."],
     ]);
+  });
+
+  it("joins phrases as the saved file does: the fixture of both sides", () => {
+    const { turns } = buildTranscript(
+      turnsFixture.recordings.map((item) =>
+        recording(
+          item.id,
+          item.startedAt,
+          item.segments.map(({ channel, startMs, text }, index) =>
+            segment(
+              item.id,
+              `${item.id}-${index}`,
+              channel as TranscriptChannel,
+              startMs,
+              text
+            )
+          )
+        )
+      )
+    );
+    expect(
+      turns.map(({ speaker, text, time }) => ({ speaker, text, time }))
+    ).toEqual(
+      turnsFixture.turns.map(({ at, channel, text }) => ({
+        speaker: channel === "me" ? "you" : "client",
+        text,
+        time: clockTime(at),
+      }))
+    );
   });
 
   it("lands on the phrase of a live segment the second pass replaced", () => {

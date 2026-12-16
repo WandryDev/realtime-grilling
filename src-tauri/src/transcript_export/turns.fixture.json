@@ -1,0 +1,80 @@
+{
+  "about": "The turns of a call: src-tauri/src/transcript_export/text.rs and buildTranscript of src/features/post-call/moment.ts must give the same.",
+  "utcOffsetHours": 2,
+  "recordings": [
+    {
+      "id": "r1",
+      "startedAt": 1797422700000,
+      "segments": [
+        {
+          "channel": "others",
+          "startMs": 441000,
+          "text": "Заявки приходят из формы."
+        },
+        {
+          "channel": "others",
+          "startMs": 450000,
+          "text": "Менеджер заносит их в CRM руками."
+        },
+        {
+          "channel": "me",
+          "startMs": 460000,
+          "text": "Сколько их в день?"
+        },
+        {
+          "channel": "others",
+          "startMs": 464000,
+          "text": "Около сорока."
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "startedAt": 1797424800000,
+      "segments": [
+        {
+          "channel": "others",
+          "startMs": 2000,
+          "text": "Вернулись, продолжим."
+        },
+        {
+          "channel": "me",
+          "startMs": 5500,
+          "text": "Да."
+        },
+        {
+          "channel": "me",
+          "startMs": 9000,
+          "text": "Что с правами?"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "channel": "others",
+      "at": 1797423141000,
+      "text": "Заявки приходят из формы. Менеджер заносит их в CRM руками."
+    },
+    {
+      "channel": "me",
+      "at": 1797423160000,
+      "text": "Сколько их в день?"
+    },
+    {
+      "channel": "others",
+      "at": 1797423164000,
+      "text": "Около сорока."
+    },
+    {
+      "channel": "others",
+      "at": 1797424802000,
+      "text": "Вернулись, продолжим."
+    },
+    {
+      "channel": "me",
+      "at": 1797424805500,
+      "text": "Да. Что с правами?"
+    }
+  ]
+}

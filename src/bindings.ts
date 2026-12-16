@@ -576,6 +576,42 @@ export const commands = {
 	 *  isn't finished.
 	 */
 	callAudioDelete: (callId: string) => typedError<null, CommandError>(__TAURI_INVOKE("call_audio_delete", { callId })),
+	/**
+	 *  Whether the call's transcript can be saved and what became of its file.
+	 *  `NotFound` for an unknown call.
+	 */
+	transcriptExportGet: (callId: string) => typedError<TranscriptExport, CommandError>(__TAURI_INVOKE("transcript_export_get", { callId })),
+	/**
+	 *  The calls whose autosave waits for the second pass or failed, newest
+	 *  first, and the folder the last file was saved into by itself.
+	 */
+	transcriptExportsPending: () => typedError<PendingTranscripts, CommandError>(__TAURI_INVOKE("transcript_exports_pending")),
+	/**
+	 *  The folder and the free name «Сохранить в файл» opens the save dialog
+	 *  with; creates the default folder. `NotFound` for an unknown call.
+	 */
+	transcriptExportPrepare: (callId: string) => typedError<TranscriptSaveTarget, CommandError>(__TAURI_INVOKE("transcript_export_prepare", { callId })),
+	/**
+	 *  «Сохранить в файл»: writes the refined transcript to `path`, replacing
+	 *  the file the dialog asked about, and returns the path (always `.md`).
+	 *  `Invalid` unless the refined transcript is ready.
+	 */
+	transcriptExportSave: (callId: string, path: string) => typedError<string, CommandError>(__TAURI_INVOKE("transcript_export_save", { callId, path })),
+	/**
+	 *  «Повторить»: a failed autosave is tried again, into the folder of the
+	 *  settings now. How it ends comes as `TranscriptSaved` or the call's new
+	 *  error. Nothing for a call that did not fail.
+	 */
+	transcriptExportRetry: (callId: string) => typedError<null, CommandError>(__TAURI_INVOKE("transcript_export_retry", { callId })),
+	/**
+	 *  «Сделать точную транскрибацию»: the second pass of the call's
+	 *  recordings where it failed or was never made runs again, before the
+	 *  other recordings. `Invalid` for a call that is not over or without the
+	 *  audio.
+	 */
+	transcriptRefineRetry: (callId: string) => typedError<null, CommandError>(__TAURI_INVOKE("transcript_refine_retry", { callId })),
+	/**  The folder the transcripts are saved into, and whether it is there. */
+	transcriptFolderGet: () => typedError<TranscriptFolder, CommandError>(__TAURI_INVOKE("transcript_folder_get")),
 };
 
 /** Events */
@@ -603,6 +639,7 @@ export const events = {
 	transcriptPending: makeEvent<TranscriptPending, TranscriptPending>("transcript-pending"),
 	transcriptPhrase: makeEvent<TranscriptPhrase, TranscriptPhrase>("transcript-phrase"),
 	transcriptRefine: makeEvent<TranscriptRefine, TranscriptRefine>("transcript-refine"),
+	transcriptSaved: makeEvent<TranscriptSaved, TranscriptSaved>("transcript-saved"),
 	transcriptSkipped: makeEvent<TranscriptSkipped, TranscriptSkipped>("transcript-skipped"),
 	updateStatus: makeEvent<UpdateStatus, UpdateStatus>("update-status"),
 };
@@ -985,6 +1022,12 @@ export type CallOverview = {
 	 *  for a call without recordings.
 	 */
 	audioDeleted: boolean,
+	/**
+	 *  The transcript was to be saved by itself and is not: the file could
+	 *  not be written, or the second pass failed («расшифровка не
+	 *  сохранена»).
+	 */
+	exportFailed: boolean,
 };
 
 /**  A question of the call with the moments it rests on. */
@@ -1459,6 +1502,11 @@ export type Entity = "project" | "person" |
  *  recording id, `projectId` the recording's project (if any).
  */
 "transcript" | 
+/**
+ *  The file of a call's transcript: it waits to be saved, was saved,
+ *  failed, or will not be; `id` is the call.
+ */
+"transcriptExport" | 
 /**  `id` is `"settings"`. */
 "settings" | 
 /**
@@ -1520,6 +1568,12 @@ export type EvidenceSource =
  *  finding's id; the agent sees it as `D1…Dn`).
  */
 "document";
+
+export type ExportState = 
+/**  The second pass or the write is ahead. */
+"waiting" | "saved" | 
+/**  The autosave could not write the file. */
+"failed";
 
 /**
  *  A container or a document in the service. The id is the connector's
@@ -1702,6 +1756,35 @@ export type NextQuestion = {
 	topicId: string | null,
 	field: CardLens | null,
 	gap: GapType,
+};
+
+export type PendingRecording = {
+	id: string,
+	/**  Its second pass is done. */
+	refined: boolean,
+};
+
+export type PendingTranscript = {
+	callId: string,
+	/**  The call's title, or its project's name without one. */
+	title: string,
+	state: ExportState,
+	/**  Why the autosave failed. */
+	error: string | null,
+	availability: TranscriptAvailability,
+	/**  The call's recordings, for the progress of the second pass. */
+	recordings: PendingRecording[],
+};
+
+/**  What the card of the main window needs when it opens. */
+export type PendingTranscripts = {
+	/**  The calls of the autosave not saved yet, the newest first. */
+	calls: PendingTranscript[],
+	/**
+	 *  The folder of the last file saved by itself, `~/…` on macOS; `null`
+	 *  before the first one. The card of the first autosave names it.
+	 */
+	savedFolder: string | null,
 };
 
 export type PermissionKind = 
@@ -2412,6 +2495,17 @@ export type Topic = {
 	updatedAt: number,
 };
 
+export type TranscriptAvailability = 
+/**  The call is not over, or its second pass is ahead. */
+{ kind: "notReady" } | 
+/**
+ *  The second pass of a recording failed or was never made, and can be
+ *  run: the audio is there.
+ */
+{ kind: "refineFailed" } | 
+/**  There is no refined transcript and there will be none. */
+{ kind: "unavailable"; reason: UnavailableReason } | { kind: "ready" };
+
 /**
  *  Whose audio a segment came from. Anything else is rejected while the
  *  command arguments are read, and by a CHECK in the database.
@@ -2430,6 +2524,32 @@ export type TranscriptDropped = {
 	recordingId: string,
 	channel: TranscriptChannel,
 	startMs: number,
+};
+
+/**  The file of a call's transcript, as its page shows it. */
+export type TranscriptExport = {
+	availability: TranscriptAvailability,
+	/**  `null`: the call was never saved and will not be by itself. */
+	state: ExportState | null,
+	/**  Where it was saved. */
+	path: string | null,
+	savedAt: number | null,
+	/**  Why the autosave failed. */
+	error: string | null,
+	/**  The file is still at `path`. */
+	fileExists: boolean,
+};
+
+/**  The folder of the settings. */
+export type TranscriptFolder = {
+	/**  The whole path. */
+	path: string,
+	/**
+	 *  `Grill/Transcripts` in the home folder; the app creates it with the
+	 *  first file, so it may not be there yet.
+	 */
+	isDefault: boolean,
+	exists: boolean,
 };
 
 /**
@@ -2479,6 +2599,29 @@ export type TranscriptRefine = {
 	/**  0–100: the share of the recording's speech processed. */
 	progress: number,
 	state: RefineState,
+};
+
+/**  What the save dialog opens with. */
+export type TranscriptSaveTarget = {
+	/**
+	 *  The folder of the settings; `null` when it is not there: the dialog
+	 *  opens where the system puts it.
+	 */
+	folder: string | null,
+	/**  The call's file name, free in `folder`. */
+	fileName: string,
+};
+
+/**
+ *  The transcript of a call was saved to a file by itself, «Повторить»
+ *  included: the main window says so. What the manager saves by hand sends
+ *  none.
+ */
+export type TranscriptSaved = {
+	callId: string,
+	/**  The call's title, or its project's name without one. */
+	title: string,
+	path: string,
 };
 
 export type TranscriptSegment = {
@@ -2534,6 +2677,14 @@ export type TranscriptionStatus = {
 	/**  The model the live pass runs (or failed to run) with. */
 	model?: ModelId | null,
 };
+
+export type UnavailableReason = "noRecordings" | 
+/**  The retention period deleted the transcript. */
+"transcriptDeleted" | 
+/**  The audio was deleted before the second pass was done. */
+"audioDeleted" | 
+/**  The second pass recognized nothing. */
+"noPhrases";
 
 /**  What the updater is doing. */
 export type UpdateState = 

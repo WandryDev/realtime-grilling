@@ -16,6 +16,15 @@ import { type CallRecord, useCall } from "@/data/calls";
 import { usePendingProposals } from "@/data/proposals";
 import { useCallSummary } from "@/data/summaries";
 import type { Synced } from "@/data/synced-store";
+import {
+  refineTranscript,
+  retryTranscript,
+  revealTranscript,
+  saveTranscript,
+  useRefineProgress,
+  useTranscriptExport,
+} from "@/data/transcript-exports";
+import { useRevealLabel } from "@/features/onboarding/platform";
 import { clockTime } from "@/lib/clock";
 import { plural } from "@/lib/plural";
 import { useDemoState } from "@/lib/use-demo-state";
@@ -38,10 +47,12 @@ import { audioBytes, recordingSize } from "../recording-size";
 import {
   CallDetailsScreen,
   MOMENT_ELEMENT_ID,
+  type TranscriptFile,
   type TranscriptNotice,
   TURN_ELEMENT_ID,
 } from "../screens/call-details-screen";
 import { matchRanges } from "../text-match";
+import { losesRefined, transcriptFileOf } from "../transcript-file";
 import { APP_WINDOW, CallPageFrame } from "./call-page-frame";
 
 /*
@@ -58,7 +69,9 @@ import { APP_WINDOW, CallPageFrame } from "./call-page-frame";
  * player at the moment: the click that opened the page is the gesture
  * that lets it play. «Удалить запись» asks
  * first, then deletes the audio of every recording; the transcript and the
- * summary stay, the player goes. `?demo=delete-recording` opens the dialog.
+ * summary stay, the player goes. It warns when the second pass is not over.
+ * «Файл расшифровки» is the file of the refined transcript
+ * (transcript-export design.md, decision 11). `?demo=delete-recording` opens the dialog.
  */
 
 const DEMO_STATES = ["delete-recording"] as const;
@@ -180,6 +193,31 @@ function channelsOf(part: CallRecording | undefined) {
   };
 }
 
+/** «Файл расшифровки»; nothing until both reads are there. */
+function useTranscriptFile(
+  callId: string,
+  transcript: Synced<CallRecording[]>
+): TranscriptFile | undefined {
+  const file = useTranscriptExport(callId);
+  const progress = useRefineProgress();
+  const revealLabel = useRevealLabel();
+  const { path } = file.data;
+  return useMemo(
+    () =>
+      file.status === "ready" && transcript.status === "ready"
+        ? {
+            onRefine: () => refineTranscript(callId),
+            onRetry: () => retryTranscript(callId),
+            onReveal: () => path && revealTranscript(callId, path),
+            onSave: () => saveTranscript(callId),
+            revealLabel,
+            state: transcriptFileOf(file.data, transcript.data, progress),
+          }
+        : undefined,
+    [callId, file, path, progress, revealLabel, transcript]
+  );
+}
+
 function TranscriptOfCall({
   autoplay,
   call,
@@ -196,6 +234,7 @@ function TranscriptOfCall({
   const { summary } = useCallSummary(call.id);
   const pendingProposals = usePendingProposals(call.id);
   const taskCards = useCallCards(call.id).data.cards.length;
+  const file = useTranscriptFile(call.id, transcript);
   const recordings = transcript.data;
   const topics = summary?.content?.topics;
 
@@ -405,6 +444,7 @@ function TranscriptOfCall({
       <CallDetailsScreen
         activeTopic={activeTopic}
         className={APP_WINDOW}
+        file={file}
         moment={highlight === null ? null : moment}
         notice={notice}
         onDeleteRecording={askDelete}
@@ -464,6 +504,7 @@ function TranscriptOfCall({
       <DeleteRecordingAlert
         cancelRef={cancelRef}
         description={deleteDescription(call, playable)}
+        losesRefined={losesRefined(recordings)}
         onConfirm={confirmDelete}
         onOpenChange={setDialogOpen}
         open={dialogOpen && !audioDeleted}

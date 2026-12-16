@@ -116,6 +116,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: true,
     callId: LAST,
+    exportFailed: false,
     // Not named yet: the summary's title stands in.
     openQuestions: 2,
     pendingProposals: 2,
@@ -125,6 +126,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: false,
     callId: FIRST,
+    exportFailed: false,
     openQuestions: 0,
     pendingProposals: 0,
     projectId: PROJECT,
@@ -133,6 +135,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: false,
     callId: LOOSE,
+    exportFailed: false,
     // No title and no summary title: the summary's first topic.
     openQuestions: 0,
     pendingProposals: 0,
@@ -247,6 +250,41 @@ describe("call history in Tauri", () => {
     expect(within(last).getByText("2 предложения")).toBeTruthy();
     expect(within(last).getByText("Ольга, аудио удалено")).toBeTruthy();
     expect(within(november).getByText("Старт проекта")).toBeTruthy();
+  });
+
+  it("marks a call whose transcript was not saved, until it is", async () => {
+    const withFile = (exportFailed: boolean) =>
+      fake.answers.set("calls_overview", () =>
+        OVERVIEW.map((row) =>
+          row.callId === LAST ? { ...row, exportFailed } : row
+        )
+      );
+    const changed = () =>
+      act(() =>
+        fake.dataChanged({
+          change: "updated",
+          entity: "transcriptExport",
+          id: LAST,
+          projectId: PROJECT,
+        })
+      );
+    open({ project: PROJECT });
+    const november = await screen.findByRole("region", { name: "Ноябрь" });
+
+    withFile(true);
+    changed();
+    expect(
+      await within(november).findByText(
+        "Ольга, аудио удалено, расшифровка не сохранена"
+      )
+    ).toBeTruthy();
+
+    // «Повторить» worked: a saved file says nothing in the row.
+    withFile(false);
+    changed();
+    expect(
+      await within(november).findByText("Ольга, аудио удалено")
+    ).toBeTruthy();
   });
 
   it("lists a call without a project in the general history", async () => {

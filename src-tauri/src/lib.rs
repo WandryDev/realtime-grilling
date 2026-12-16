@@ -12,6 +12,7 @@ mod error;
 #[cfg(any(test, feature = "eval"))]
 pub mod eval;
 mod events;
+mod export_file;
 mod permissions;
 mod projects;
 mod recording;
@@ -20,6 +21,7 @@ mod shell;
 mod speech;
 mod storage;
 mod summary;
+mod transcript_export;
 mod updates;
 mod vad;
 

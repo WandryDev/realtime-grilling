@@ -93,6 +93,7 @@ export function callLineOf(
   const people = [
     call.participants,
     overview?.audioDeleted ? "аудио удалено" : "",
+    overview?.exportFailed ? "расшифровка не сохранена" : "",
   ]
     .filter(Boolean)
     .join(", ");

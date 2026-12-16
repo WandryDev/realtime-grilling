@@ -57,6 +57,7 @@ vi.mock("@tauri-apps/api/window", () => ({
     listen: fake.listen,
   }),
 }));
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({

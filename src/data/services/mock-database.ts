@@ -34,6 +34,7 @@ import {
   mockOutlineCollections,
 } from "./mock-outline";
 import { mockSeed } from "./mock-seed";
+import type { MockTranscriptExport } from "./mock-transcripts";
 
 /*
  * The in-memory database behind every data `layerMock`. It plays the Rust
@@ -107,6 +108,8 @@ export interface MockTables {
   summaries: Map<string, CallSummary>;
   /** The last progress of the summary build running for a call. */
   summaryBuilds: Map<string, SummaryProgress>;
+  /** The file of a call's transcript (`transcript_exports`), by call id. */
+  transcriptExports: Map<string, MockTranscriptExport>;
 }
 
 /** The tables that belong to the calls: `resetCalls` seeds them again. */
@@ -116,11 +119,13 @@ const CALL_TABLES = [
   "questions",
   "recordings",
   "summaries",
+  "transcriptExports",
 ] as const;
 
 /**
  * Deletes what belongs to a call (the `ON DELETE CASCADE` of its
- * recordings, questions, summary and proposals).
+ * recordings, questions, summary and proposals, and the row of its
+ * transcript's file; the file stays on the disk).
  */
 export function dropCallRecords(tables: MockTables, callId: string) {
   for (const [id, { callId: owner }] of tables.recordings) {
@@ -140,6 +145,7 @@ export function dropCallRecords(tables: MockTables, callId: string) {
   }
   tables.summaries.delete(callId);
   tables.summaryBuilds.delete(callId);
+  tables.transcriptExports.delete(callId);
 }
 
 /** Where the browser keeps the mock settings between reloads. */
@@ -284,6 +290,7 @@ function seedTables(): MockTables {
     sources: new Map(),
     summaries: new Map(seed.summaries.map((item) => [item.callId, item])),
     summaryBuilds: new Map(),
+    transcriptExports: new Map(),
   };
   // The demo briefs were built from the demo records as they are.
   for (const project of seed.projects) {

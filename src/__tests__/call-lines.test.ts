@@ -70,6 +70,7 @@ describe("callLineOf", () => {
   const overview = (pendingProposals: number, openQuestions: number) => ({
     audioDeleted: false,
     callId: "c",
+    exportFailed: false,
     openQuestions,
     pendingProposals,
     projectId: "p",

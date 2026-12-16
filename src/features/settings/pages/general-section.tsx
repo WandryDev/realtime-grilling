@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { RecordingsInfo } from "@/bindings";
 import { updateSetting, useSettings } from "@/data/settings";
-import { useRunsOnWindows } from "@/features/onboarding/platform";
+import { useRevealLabel } from "@/features/onboarding/platform";
 import { checkForUpdates, useUpdateStatus } from "@/features/updates/api";
 import { restartToUpdate } from "@/features/updates/update-toast";
 
@@ -20,7 +20,7 @@ import { useAbortSignal } from "../use-abort-signal";
  */
 export function GeneralSection() {
   const values = useSettings();
-  const onWindows = useRunsOnWindows();
+  const revealLabel = useRevealLabel();
   const nextSignal = useAbortSignal();
   const [recordings, setRecordings] = useState<RecordingsInfo | null>(null);
   const updates = useUpdateStatus();
@@ -59,7 +59,7 @@ export function GeneralSection() {
       onRestartToUpdate={restartToUpdate}
       onShowInFinder={showInFinder}
       recordings={recordings}
-      revealLabel={onWindows ? "Показать в проводнике" : "Показать в Finder"}
+      revealLabel={revealLabel}
       updates={updates}
       values={values}
     />

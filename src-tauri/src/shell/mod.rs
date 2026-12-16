@@ -181,11 +181,16 @@ pub fn setup<R: Runtime>(app: &mut App<R>) -> Result<(), Box<dyn std::error::Err
     app.manage(calls.clone());
     // After the recorder: it pauses while recording. Queues what a previous
     // run left unrefined.
-    app.manage(Refiner::start(
+    let refiner = Refiner::start(
         service::app_host(app.handle()),
         speech.recognizer(),
         RefinerConfig::default(),
-    ));
+    );
+    // The transcripts' autosave: writes what a previous run left, then
+    // follows the second pass and the calls that finish.
+    let exporter = crate::transcript_export::exporter_for_app(app.handle(), &refiner);
+    app.manage(refiner);
+    app.manage(exporter);
     // The decoded WAVs and peaks of the player (post-call task 3.4).
     let cache_dir = app
         .path()
@@ -243,7 +248,10 @@ async fn purge_by_retention<R: Runtime>(app: &AppHandle<R>) {
         stop_refining: &stop_refining,
         forget_audio: &forget_audio,
     };
-    match retention::run(&storage, app, &host, crate::storage::now_ms()).await {
+    let purged = retention::run(&storage, app, &host, crate::storage::now_ms()).await;
+    // A transcript that waited may never be there now.
+    crate::transcript_export::wake(app);
+    match purged {
         Ok(purged) if !purged.is_empty() => eprintln!(
             "grill: retention deleted the audio of {} and the transcript of {} recording(s)",
             purged.audio.len(),

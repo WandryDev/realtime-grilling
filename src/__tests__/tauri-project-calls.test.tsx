@@ -101,6 +101,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: false,
     callId: CALLS[3] ?? "",
+    exportFailed: false,
     openQuestions: 2,
     pendingProposals: 3,
     projectId: PROJECT,
@@ -109,6 +110,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: true,
     callId: CALLS[2] ?? "",
+    exportFailed: true,
     openQuestions: 1,
     pendingProposals: 0,
     projectId: PROJECT,
@@ -117,6 +119,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: false,
     callId: CALLS[1] ?? "",
+    exportFailed: false,
     openQuestions: 0,
     pendingProposals: 0,
     projectId: PROJECT,
@@ -125,6 +128,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: false,
     callId: CALLS[0] ?? "",
+    exportFailed: false,
     openQuestions: 0,
     pendingProposals: 0,
     projectId: PROJECT,
@@ -133,6 +137,7 @@ const OVERVIEW: CallOverview[] = [
   {
     audioDeleted: false,
     callId: LOOSE,
+    exportFailed: false,
     openQuestions: 0,
     pendingProposals: 0,
     projectId: null,
@@ -163,7 +168,9 @@ describe("project page: «Звонки»", () => {
 
     const limits = await rowOf(LIMITS);
     expect(limits.textContent).toContain("вчера 12:37");
-    expect(limits.textContent).toContain("Анна, аудио удалено");
+    expect(limits.textContent).toContain(
+      "Анна, аудио удалено, расшифровка не сохранена"
+    );
     expect(limits.textContent).toContain("1 вопрос открыт");
     expect(limits.getAttribute("href")).toBe(
       routes.callSummary(CALLS[2] ?? "")
@@ -202,6 +209,7 @@ describe("home: «Недавние звонки»", () => {
     });
     expect(rows).toHaveLength(5);
     expect(rows[0]).toBe(newest);
+    expect(rows[1]?.textContent).toContain("расшифровка не сохранена");
     // A call without a project is named after that.
     expect(rows[4]?.textContent).toContain("Звонок без проекта");
   });
