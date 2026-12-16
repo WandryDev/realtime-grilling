@@ -17,6 +17,7 @@ import {
   findingDetails,
   MINUTE,
   question,
+  START,
   segment,
   timeline,
 } from "./helpers/data";
@@ -441,6 +442,70 @@ describe("«Родословная вопроса»", () => {
     // The creator opens from the question.
     fireEvent.click(within(panel).getByText("Быстрый контур · 12:00"));
     expect(await screen.findByTestId("agent-call-panel")).toBeDefined();
+  });
+});
+
+describe("«Все вопросы звонка»", () => {
+  it("lists every question in the order they were made, with where each ended up, and opens one", async () => {
+    serve({
+      "/api/calls/call-1": timeline({
+        questions: [
+          question("q-2", 9 * MINUTE, {
+            cardField: "edgeCases",
+            gapType: "contradiction",
+            shownAt: START + 9 * MINUTE,
+            status: "answered",
+            text: "Что если оператор отклонит звонок?",
+            topicId: "t-1",
+          }),
+          question("q-1", 2 * MINUTE, {
+            pinned: true,
+            shownAt: START + 2 * MINUTE,
+            status: "asked",
+          }),
+          question("q-3", 15 * MINUTE, {
+            status: "hidden",
+            text: "Нужна ли запись звонков?",
+          }),
+        ],
+        topics: [
+          {
+            createdAt: START + MINUTE,
+            id: "t-1",
+            recordingId: "rec-1",
+            title: "Очередь звонков",
+          },
+        ],
+      }),
+    });
+    render(<CallView />);
+
+    const list = await screen.findByTestId("questions");
+    const rows = within(list).getAllByTestId("question-row");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "02:00Сколько ждёт звонок в очереди?пробелзадан",
+      "09:00Что если оператор отклонит звонок?противоречие· Крайние случаи· Очередь звонковотвечен",
+      "15:00Нужна ли запись звонков?пробел· не показанскрыт",
+    ]);
+    expect(
+      screen.getByText("3 вопроса · задан 1 · отвечен 1 · скрыт 1")
+    ).toBeDefined();
+
+    // A row opens the question's lineage beside the timeline.
+    fireEvent.click(rows[1] as HTMLElement);
+    const panel = await screen.findByTestId("question-panel");
+    expect(
+      within(panel).getByText("Что если оператор отклонит звонок?")
+    ).toBeDefined();
+    expect(rows[1]?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("says so when the agent has not suggested a question yet", async () => {
+    serve({ "/api/calls/call-1": timeline() });
+    render(<CallView />);
+    expect(
+      await screen.findByText("Агент пока не предложил ни одного вопроса.")
+    ).toBeDefined();
   });
 });
 

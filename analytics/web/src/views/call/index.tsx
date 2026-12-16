@@ -28,6 +28,7 @@ import {
   FindingPanel,
   QuestionPanel,
 } from "./panels";
+import { QuestionsPanel } from "./questions";
 import { StickyBar, useScrolledPast } from "./sticky-bar";
 import { TimelineList } from "./timeline";
 
@@ -101,6 +102,15 @@ const Call = ({ timeline }: { timeline: Timeline }) => {
   const live = timeline.call.status !== "finished";
   const totalsRef = useRef<HTMLDivElement>(null);
   const past = useScrolledPast(totalsRef);
+  // A question picked in «Все вопросы» opens beside the timeline, below it.
+  const columnsRef = useRef<HTMLDivElement>(null);
+  const openFromList = useCallback((selection: Selection) => {
+    setSelected(selection);
+    columnsRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, []);
 
   return (
     <>
@@ -174,8 +184,16 @@ const Call = ({ timeline }: { timeline: Timeline }) => {
           </tbody>
         </table>
       </Panel>
+      <QuestionsPanel
+        onSelect={openFromList}
+        selected={selected}
+        timeline={timeline}
+      />
       {/* Both columns as tall as the screen; each scrolls inside. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div
+        className="grid scroll-mt-20 grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+        ref={columnsRef}
+      >
         <ScrollPanel
           aside={
             <TooltipProvider>

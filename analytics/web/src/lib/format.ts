@@ -116,6 +116,14 @@ export const STEP_NAMES: Record<string, string> = {
   unshown: "убран с экрана",
 };
 
+/** Where a question ended up: its status in the store. */
+export const QUESTION_STATUS_NAMES: Record<string, string> = {
+  answered: "отвечен",
+  asked: "задан",
+  hidden: "скрыт",
+  open: "открыт",
+};
+
 const REASONS: Record<string, string> = {
   blank: "пустой текст",
   contradictionNeedsTwoSegments: "противоречию нужны две фразы",
