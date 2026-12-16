@@ -56,7 +56,8 @@ struct Record {
     clock_start: (i64, tokio::time::Instant),
     /// …and a jump of it, as after the machine slept.
     slept: AtomicI64,
-    /// What the summary builds were told: `("start" | "cancel", call)`.
+    /// What the summary builds were told, `("start" | "cancel", call)`, and
+    /// the hook of a closed call, `("finished", call)`.
     summary: Mutex<Vec<(&'static str, String)>>,
 }
 
@@ -157,6 +158,22 @@ impl CallHost for FakeHost {
             .lock()
             .unwrap()
             .push(("cancel", call_id.to_owned()));
+    }
+
+    fn call_finished(&self, call_id: &str) {
+        assert_eq!(
+            self.0
+                .storage
+                .read_now(|connection| calls::get(connection, call_id))
+                .unwrap()
+                .status,
+            CallStatus::Finished
+        );
+        self.0
+            .summary
+            .lock()
+            .unwrap()
+            .push(("finished", call_id.to_owned()));
     }
 }
 
@@ -523,10 +540,22 @@ async fn finish_stops_the_recording_and_close_ends_the_call() {
                 Some(&exchange),
                 Change::Updated
             )),
+            // Its transcript waits to be saved.
+            Seen::Data(DataChanged::new(
+                Entity::TranscriptExport,
+                &call_id,
+                Some(&exchange),
+                Change::Created
+            )),
             Seen::Session(CallSession::idle()),
             Seen::Tray(false),
         ],
         "the windows stay: the main window shows the summary"
+    );
+    // After the write: the exporter finds the call finished.
+    assert_eq!(
+        fx.record.summary.lock().unwrap().last(),
+        Some(&("finished", call_id.clone()))
     );
     assert!(!fx.calls.is_active());
 }
@@ -558,13 +587,17 @@ async fn finishing_starts_the_summary_and_going_back_stops_it() {
         ]
     );
     fx.calls.close(&first).await.unwrap();
-    assert_eq!(summary().len(), 3, "a close stops nothing");
+    assert_eq!(
+        summary()[3..],
+        [("finished", first.clone())],
+        "a close stops nothing"
+    );
 
     let second = id(&fx.start(None, &[]).await);
     fx.calls.finish(&second).await.unwrap();
     fx.calls.discard(&second).await.unwrap();
     assert_eq!(
-        summary()[3..],
+        summary()[4..],
         [("start", second.clone()), ("cancel", second.clone())]
     );
 }

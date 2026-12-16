@@ -19,3 +19,14 @@ const notOnServer = () => false;
 export function useRunsOnWindows(): boolean {
   return useSyncExternalStore(never, onWindows, notOnServer);
 }
+
+const labelFor = (windows: boolean) =>
+  windows ? "Показать в проводнике" : "Показать в Finder";
+
+/** The button that shows a file or a folder in the system's file manager. */
+export function useRevealLabel(): string {
+  return labelFor(useRunsOnWindows());
+}
+
+/** The same outside of a render, e.g. in a toast of an event. */
+export const revealLabelNow = () => labelFor(onWindows());

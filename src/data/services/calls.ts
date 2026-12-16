@@ -23,6 +23,7 @@ import {
   orCurrent,
 } from "./mock-database";
 import { searchCalls } from "./mock-search";
+import { exportFailed, waitForTranscript } from "./mock-transcripts";
 
 /*
  * Calls and their participants. A participant is a person of the call's
@@ -40,8 +41,8 @@ import { searchCalls } from "./mock-search";
  * `overview` is the history's row of each call in one read (`call-history`,
  * «Список звонков»): its title (the call's, else the summary's, else the
  * summary's first topic; Rust also tries the fast loop's first topic), its
- * pending proposals, its questions not closed and whether all its audio
- * was deleted.
+ * pending proposals, its questions not closed, whether all its audio was
+ * deleted and whether the autosave of its transcript failed.
  *
  * In an update `null` clears a nullable field (`endedAt`, `summary`) and
  * an absent key leaves it. `patchSummary` merges an RFC 7386 patch into
@@ -208,6 +209,19 @@ export class CallsData extends Context.Service<
         };
         tables.calls.set(id, updated);
         yield* database.emit("call", id, updated.projectId, "updated");
+        // The call has just finished: its transcript waits for the autosave.
+        if (
+          updated.status === "finished" &&
+          current.status !== "finished" &&
+          waitForTranscript(tables, id)
+        ) {
+          yield* database.emit(
+            "transcriptExport",
+            id,
+            updated.projectId,
+            "created"
+          );
+        }
         return updated;
       });
 
@@ -346,6 +360,7 @@ function overviewOf(tables: MockTables, item: Call): CallOverview {
       recordings.length > 0 &&
       recordings.every((recording) => recording.audioDeleted),
     callId: item.id,
+    exportFailed: exportFailed(tables, item.id),
     openQuestions:
       questions.length > 0
         ? questions.filter((question) => NOT_CLOSED.has(question.status)).length

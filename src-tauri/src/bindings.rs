@@ -31,6 +31,7 @@ use crate::{
         models::SpeechModelChanged,
     },
     summary::SummaryProgress,
+    transcript_export::{self, TranscriptSaved},
     updates::UpdateStatus,
 };
 
@@ -151,6 +152,14 @@ pub fn builder() -> Builder<tauri::Wry> {
             records::commands::calls_overview,
             records::commands::recording_peaks,
             records::commands::call_audio_delete,
+            // The file of its transcript (transcript-export).
+            transcript_export::commands::transcript_export_get,
+            transcript_export::commands::transcript_exports_pending,
+            transcript_export::commands::transcript_export_prepare,
+            transcript_export::commands::transcript_export_save,
+            transcript_export::commands::transcript_export_retry,
+            transcript_export::commands::transcript_refine_retry,
+            transcript_export::commands::transcript_folder_get,
         ])
         .events(collect_events![
             AgentInstallProgress,
@@ -177,6 +186,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             TranscriptPending,
             TranscriptPhrase,
             TranscriptRefine,
+            TranscriptSaved,
             TranscriptSkipped
         ])
         // The shape of `Project.brief` (a JSON column, `JsonValue` there).

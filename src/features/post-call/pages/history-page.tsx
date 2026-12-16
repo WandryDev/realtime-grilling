@@ -50,6 +50,8 @@ const OPEN = "open";
 interface HistoryEntry {
   audioDeleted: boolean;
   call: CallRecord;
+  /** The autosave could not write its transcript to a file. */
+  exportFailed: boolean;
   notClosed: number;
   pending: number;
   title: string;
@@ -67,6 +69,7 @@ function entryOf(
   return {
     audioDeleted: overview?.audioDeleted ?? false,
     call,
+    exportFailed: overview?.exportFailed ?? false,
     // Before the overview is read, the record's count of the open ones.
     notClosed: overview?.openQuestions ?? call.openCount,
     pending: overview?.pendingProposals ?? 0,
@@ -89,14 +92,19 @@ function byMonth(
   const sorted = [...entries].sort(
     (a, b) => b.call.startedAt - a.call.startedAt
   );
-  for (const { audioDeleted, call, notClosed, pending, title } of sorted) {
+  for (const entry of sorted) {
+    const { call, notClosed, pending, title } = entry;
     const heading = monthOf(call, year);
     let month = months.at(-1);
     if (month?.month !== heading) {
       month = { calls: [], month: heading };
       months.push(month);
     }
-    const people = [call.participants, audioDeleted ? "аудио удалено" : ""]
+    const people = [
+      call.participants,
+      entry.audioDeleted ? "аудио удалено" : "",
+      entry.exportFailed ? "расшифровка не сохранена" : "",
+    ]
       .filter(Boolean)
       .join(", ");
     month.calls.push({

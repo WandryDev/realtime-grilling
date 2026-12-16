@@ -43,7 +43,9 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useState,
 } from "react";
+import type { LoadStatus } from "@/data/synced-store";
 import { cn } from "@/lib/utils";
 
 import {
@@ -621,6 +623,54 @@ export function RecordingCard({
   );
 }
 
+/** The second pass is not over: without the audio it never will be. */
+function DeleteRecordingWarning() {
+  return (
+    <p className="bg-contradiction-soft rounded-md px-4 py-3.5 text-sm">
+      Точная расшифровка ещё не готова. Без аудио её не будет, и сохранить
+      расшифровку в файл не получится.
+    </p>
+  );
+}
+
+/** What the deletion takes away isn't known until the recordings are read. */
+function DeleteRecordingCheck({
+  failed,
+  onReread,
+}: {
+  failed: boolean;
+  onReread?: () => Promise<void>;
+}) {
+  const [reading, setReading] = useState(false);
+  const reread = useCallback(async () => {
+    setReading(true);
+    await onReread?.();
+    setReading(false);
+  }, [onReread]);
+  return (
+    <div
+      className="bg-surface flex flex-col items-start gap-3 rounded-md px-4 py-3.5 text-sm"
+      role="status"
+    >
+      <p>
+        {failed
+          ? "Не удалось проверить, готова ли точная расшифровка. Пока это неизвестно, удалить запись нельзя."
+          : "Проверяю, готова ли точная расшифровка."}
+      </p>
+      {failed ? (
+        <Button
+          loading={reading}
+          onClick={reread}
+          size="sm"
+          variant="secondary"
+        >
+          Повторить
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 /* Shared by the static dialog of /dev and the live one of the app */
 function DeleteRecordingMark() {
   return (
@@ -658,17 +708,27 @@ const DELETE_FOOTER_CLASS_NAME = "gap-3 [&>button]:h-10 [&>button]:px-[18px]";
 export function DeleteRecordingAlert({
   cancelRef,
   description = DELETE_RECORDING.description,
+  losesRefined = false,
   onConfirm,
   onOpenChange,
+  onReread,
   open,
+  recordings = "ready",
 }: {
   cancelRef: RefObject<HTMLButtonElement | null>;
   /** What goes: «Аудио 19 октября, 40 минут, 13 МБ, удалится …». */
   description?: string;
+  /** The refined transcript is not ready and goes with the audio. */
+  losesRefined?: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
+  /** Reads the recordings again after `error`. */
+  onReread?: () => Promise<void>;
   open: boolean;
+  /** The read `losesRefined` comes from: nothing is deleted before it. */
+  recordings?: LoadStatus;
 }) {
+  const known = recordings === "ready";
   return (
     <AlertDialog onOpenChange={onOpenChange} open={open}>
       <AlertDialogContent className="sm:max-w-[400px]" initialFocus={cancelRef}>
@@ -677,10 +737,21 @@ export function DeleteRecordingAlert({
           <AlertDialogTitle>{DELETE_RECORDING.title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {known ? null : (
+          <DeleteRecordingCheck
+            failed={recordings === "error"}
+            onReread={onReread}
+          />
+        )}
+        {known && losesRefined ? <DeleteRecordingWarning /> : null}
         <DeleteRecordingKeeps />
         <AlertDialogFooter className={DELETE_FOOTER_CLASS_NAME}>
           <AlertDialogCancel ref={cancelRef}>Отмена</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} variant="destructive">
+          <AlertDialogAction
+            disabled={!known}
+            onClick={onConfirm}
+            variant="destructive"
+          >
             Удалить запись
           </AlertDialogAction>
         </AlertDialogFooter>

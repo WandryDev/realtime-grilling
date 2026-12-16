@@ -16,6 +16,7 @@ import {
   useCallSessionLoaded,
 } from "@/data/call-session";
 import { retryDataLoad, useDataLoad } from "@/data/status";
+import { TranscriptToast } from "@/features/post-call/transcript-toast";
 import { UpdateToast } from "@/features/updates/update-toast";
 import { routes } from "@/lib/routes";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -34,6 +35,8 @@ import { ThemeSync } from "./theme-sync";
  *   is told by its window label, whatever route it shows. While a call is
  *   finishing (after a reload, or a route away), it goes back to the call
  *   window itself, which shows the summary build Rust runs;
+ * - the main window shows what the autosave of the transcripts does, on any
+ *   page (TranscriptToast); the browser demo does too;
  * - a main-window page waits for the stores' first read and, if the local
  *   database can't be read, the window shows why instead of empty lists.
  *
@@ -55,13 +58,17 @@ export function isMainWindowRoute(pathname: string) {
 
 export function AppFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const mainWindow = currentWindowLabel() === MAIN_WINDOW;
+  const label = currentWindowLabel();
+  const mainWindow = label === MAIN_WINDOW;
+  const showsTranscripts =
+    isMainWindowRoute(pathname) && (mainWindow || label === null);
   useEffect(() => followCallSession(), []);
   return (
     <>
       <ThemeSync />
       {mainWindow ? <NavigateListener /> : null}
       {mainWindow ? <UpdateToast /> : null}
+      {showsTranscripts ? <TranscriptToast /> : null}
       {isMainWindowRoute(pathname) ? (
         <MainWindowFrame>{children}</MainWindowFrame>
       ) : (

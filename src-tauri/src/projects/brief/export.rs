@@ -3,23 +3,15 @@
 //! An existing file is never overwritten: the next free name `… (2).md`,
 //! `… (3).md` is taken instead, and a symlink at the name is refused.
 
-use std::{
-    fs::OpenOptions,
-    io::{self, Write as _},
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
 
 use serde_json::Value;
 
 use crate::{
     error::{CommandError, CommandResult},
+    export_file::{self, MAX_COPIES, Refusals},
     storage::{Storage, call_state::CardLens, projects, sources},
 };
-
-/// Characters Windows or macOS do not take in a file name.
-const FORBIDDEN: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
-/// How many numbered names are tried before giving up.
-const MAX_COPIES: u32 = 999;
 
 /// Writes the project's brief into `folder` and returns the file's path.
 /// `NotFound` for an unknown project, `Invalid` without a brief or a
@@ -49,62 +41,26 @@ pub async fn export(storage: &Storage, project_id: &str, folder: &str) -> Comman
             folder.display()
         )));
     }
-    let path = tauri::async_runtime::spawn_blocking(move || write_new(&folder, &name, &markdown))
-        .await
-        .map_err(|error| CommandError::external(error.to_string()))??;
+    let refusals = Refusals {
+        link: "бриф туда не записан",
+        full: format!("В папке уже есть {MAX_COPIES} брифов этого проекта: удалите старые"),
+    };
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        export_file::write_new(&folder, |copy| file_name(&name, copy), &markdown, &refusals)
+    })
+    .await
+    .map_err(|error| CommandError::external(error.to_string()))??;
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Writes `contents` into a new file [`file_name`] in `folder`, the next
-/// number when the name is taken: `create_new` never truncates an existing
-/// file and never follows a symlink. A symlink at a name is refused
-/// (`Invalid`): it would point the export somewhere else.
-fn write_new(folder: &Path, project: &str, contents: &str) -> CommandResult<PathBuf> {
-    let cannot = |path: &Path, error: io::Error| {
-        CommandError::external(format!("Не удалось записать {}: {error}", path.display()))
-    };
-    for copy in 1..=MAX_COPIES {
-        let path = folder.join(file_name(project, copy));
-        let file = OpenOptions::new().write(true).create_new(true).open(&path);
-        match file {
-            Ok(mut file) => {
-                file.write_all(contents.as_bytes())
-                    .and_then(|()| file.sync_all())
-                    .map_err(|error| cannot(&path, error))?;
-                return Ok(path);
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                let link = std::fs::symlink_metadata(&path)
-                    .is_ok_and(|meta| meta.file_type().is_symlink());
-                if link {
-                    return Err(CommandError::invalid(format!(
-                        "{} — ссылка на другой файл, бриф туда не записан",
-                        path.display()
-                    )));
-                }
-            }
-            Err(error) => return Err(cannot(&path, error)),
-        }
-    }
-    Err(CommandError::invalid(format!(
-        "В папке уже есть {MAX_COPIES} брифов этого проекта: удалите старые"
-    )))
-}
-
-/// `<Проект> — бриф.md`, without what Windows and macOS forbid: `<>:"/\|?*`,
-/// control characters, and dots or spaces at the end of the name.
+/// `<Проект> — бриф.md`, the project's name as [`export_file::clean_name`].
 /// `copy` 1 is the name itself, the next ones are `<Проект> — бриф (2).md`…
 pub fn file_name(project: &str, copy: u32) -> String {
-    let cleaned: String = project
-        .chars()
-        .filter(|char| !char.is_control() && !FORBIDDEN.contains(char))
-        .collect();
-    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let cleaned = cleaned.trim_matches(|char: char| char == '.' || char.is_whitespace());
+    let cleaned = export_file::clean_name(project);
     let project = if cleaned.is_empty() {
         "Проект"
     } else {
-        cleaned
+        &cleaned
     };
     if copy == 1 {
         format!("{project} — бриф.md")

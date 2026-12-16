@@ -143,6 +143,9 @@ const MOCK_DEFAULTS: SettingsMap = {
   ),
   speechModel: "turbo",
   theme: "light",
+  transcriptAutosave: true,
+  transcriptAutosaveSeen: false,
+  transcriptFolder: null,
   transcriptRetention: "180",
 };
 

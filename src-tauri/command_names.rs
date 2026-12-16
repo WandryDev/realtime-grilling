@@ -113,4 +113,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "calls_overview",
     "recording_peaks",
     "call_audio_delete",
+    // The file of its transcript (transcript-export design.md, decision 8).
+    "transcript_export_get",
+    "transcript_exports_pending",
+    "transcript_export_prepare",
+    "transcript_export_save",
+    "transcript_export_retry",
+    "transcript_refine_retry",
+    "transcript_folder_get",
 ];

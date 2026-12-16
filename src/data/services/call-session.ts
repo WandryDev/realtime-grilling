@@ -12,6 +12,7 @@ import { RecordingBackend } from "@/features/recording/backend";
 import { mockAgentLimit } from "./agent-limit";
 import { invalid, MockDatabase, notFound } from "./mock-database";
 import { DEMO_CALL_ID } from "./mock-seed";
+import { forgetSecondPass, waitForTranscript } from "./mock-transcripts";
 
 /*
  * The call in progress (call-lifecycle design.md, decisions 2, 4 and 10).
@@ -97,7 +98,8 @@ export class CallSessionBackend extends Context.Service<
     CallSessionBackend,
     Effect.gen(function* () {
       const recorder = yield* RecordingBackend;
-      const { tables } = yield* MockDatabase;
+      const database = yield* MockDatabase;
+      const { tables } = database;
 
       const set = (next: CallSession) =>
         Effect.sync(() => {
@@ -218,9 +220,21 @@ export class CallSessionBackend extends Context.Service<
 
       const close = Effect.fnUntraced(function* (callId: string) {
         const session = yield* current(callId);
-        return session.status === "finishing"
-          ? yield* set(IDLE_SESSION)
-          : session;
+        if (session.status !== "finishing") {
+          return session;
+        }
+        // Every demo call is recorded under one id: it is a new call whose
+        // second pass and file are ahead.
+        tables.transcriptExports.delete(callId);
+        forgetSecondPass(tables, callId);
+        waitForTranscript(tables, callId);
+        yield* database.emit(
+          "transcriptExport",
+          callId,
+          session.projectId,
+          "created"
+        );
+        return yield* set(IDLE_SESSION);
       });
 
       const keep = Effect.fnUntraced(function* (callId: string) {

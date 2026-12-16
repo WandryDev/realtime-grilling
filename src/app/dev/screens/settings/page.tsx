@@ -78,6 +78,22 @@ const FRAMES: SettingsFrame[] = [
   },
   {
     height: HEIGHT,
+    id: "privacy-folder-gone",
+    note: "Выбранную папку расшифровок удалили или диск отключён: раздел говорит об этом, «Показать в Finder» неактивна, «Изменить» выбирает другую. Папку по умолчанию Grill создаёт сам с первым файлом, о ней это не пишется.",
+    render: (className) => (
+      <PrivacySettingsScreen
+        className={className}
+        folder={{
+          exists: false,
+          isDefault: false,
+          path: "/Volumes/Архив/Расшифровки",
+        }}
+      />
+    ),
+    title: "20 Настройки — приватность, папки расшифровок нет",
+  },
+  {
+    height: HEIGHT,
     id: "audio-mic-disabled",
     note: "Выбранный микрофон пропал из системы. Пока его нет, Grill слушает микрофон по умолчанию, а плашка говорит, с какого времени его нет. Вернулся — плашка исчезает и Grill снова слушает его. «Взять микрофон по умолчанию» выбирает «Как в системе».",
     render: (className) => (

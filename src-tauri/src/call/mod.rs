@@ -113,6 +113,9 @@ pub trait CallHost: Send + Sync + 'static {
     /// The finishing call goes back to live or away: its build stops and
     /// saves nothing.
     fn summary_cancel(&self, _call_id: &str) {}
+    /// The call is `finished` in the database, for good: its transcript may
+    /// be saved to a file (transcript-export design.md, decision 2).
+    fn call_finished(&self, _call_id: &str) {}
 }
 
 /// How often a countdown looks at the wall clock: the async timers stop
@@ -497,7 +500,10 @@ impl Shared {
             })
             .await?;
         match closed {
-            Ok((_, events)) => self.send(events),
+            Ok((_, events)) => {
+                self.send(events);
+                self.host.call_finished(call_id);
+            }
             // Deleted meanwhile: nothing to close.
             Err(CommandError::NotFound { .. }) => {}
             Err(error) => return Err(error),

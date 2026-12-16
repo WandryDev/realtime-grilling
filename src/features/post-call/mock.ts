@@ -798,7 +798,7 @@ export const PROJECT_HISTORY: Record<string, HistoryMonth[]> = {
           duration: "24:31",
           id: "oct-2",
           openCount: 0,
-          participants: "Ольга Демченко",
+          participants: "Ольга Демченко, расшифровка не сохранена",
           time: "12:15",
           title: "Аудит текущей телефонии",
         },

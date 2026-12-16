@@ -9,6 +9,7 @@ import type {
   ConnectorView,
   DataChanged,
   MicActivityChanged,
+  PendingTranscripts,
   Person,
   Project,
   ProjectConnectorView,
@@ -17,6 +18,8 @@ import type {
   SelectionItem,
   SourceAddResult,
   SubscriptionLimitView,
+  TranscriptExport,
+  TranscriptFolder,
   Value,
   Workspace,
 } from "@/bindings";
@@ -914,12 +917,32 @@ export function createFakeTauri(): FakeTauri {
             (call): CallOverview => ({
               audioDeleted: false,
               callId: call.id,
+              exportFailed: false,
               openQuestions: call.openQuestions,
               pendingProposals: 0,
               projectId: call.projectId,
               title: call.title,
             })
           );
+      // No file of any transcript yet, the default folder. A test sets the
+      // rest with `answers`.
+      case "transcript_export_get":
+        return {
+          availability: { kind: "notReady" },
+          error: null,
+          fileExists: false,
+          path: null,
+          savedAt: null,
+          state: null,
+        } satisfies TranscriptExport;
+      case "transcript_exports_pending":
+        return { calls: [], savedFolder: null } satisfies PendingTranscripts;
+      case "transcript_folder_get":
+        return {
+          exists: true,
+          isDefault: true,
+          path: "/Users/test/Grill/Transcripts",
+        } satisfies TranscriptFolder;
       case "settings_get":
         return db.settings;
       case "settings_update": {

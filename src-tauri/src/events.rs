@@ -17,6 +17,9 @@ pub enum Entity {
     /// Transcript segments of a recording were written; `id` is the
     /// recording id, `projectId` the recording's project (if any).
     Transcript,
+    /// The file of a call's transcript: it waits to be saved, was saved,
+    /// failed, or will not be; `id` is the call.
+    TranscriptExport,
     /// `id` is `"settings"`.
     Settings,
     /// A connector's connection was made, changed or removed; `id` is the

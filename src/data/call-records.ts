@@ -164,6 +164,11 @@ export function useCallTranscript(
   );
 }
 
+/** Reads the recordings of a call again, after the first read failed. */
+export function rereadCallTranscript(callId: string) {
+  return callTranscript(callId).refresh();
+}
+
 /** The questions of a call with the moments of their evidence and answer. */
 export function useCallQuestions(
   callId: string | null | undefined

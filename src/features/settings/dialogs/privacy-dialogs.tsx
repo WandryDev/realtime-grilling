@@ -120,6 +120,7 @@ export function DeleteAllDataDialog({
   onOpenChange,
   open,
   summary,
+  transcriptFolder,
 }: {
   /** Everything is gone: leave Settings; `warning`: what Rust could not do. */
   onDeleted: (warning?: string) => void;
@@ -127,6 +128,8 @@ export function DeleteAllDataDialog({
   open: boolean;
   /** «4 проекта, 38 звонков…», from `data_summary`. */
   summary: string;
+  /** Where the saved transcripts are: Grill leaves them there. */
+  transcriptFolder?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const handleOpenChange = useCallback(
@@ -147,6 +150,18 @@ export function DeleteAllDataDialog({
             {summary}. Вернуть их будет нельзя
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <p className="bg-surface rounded-md px-4 py-3.5 text-sm">
+          Расшифровки, сохранённые в файлы, останутся на диске
+          {transcriptFolder ? (
+            <>
+              {" в папке "}
+              <span className="wrap-anywhere" translate="no">
+                {transcriptFolder}
+              </span>
+            </>
+          ) : null}
+          . Удалить их можно только там.
+        </p>
         <DeleteAllForm onBusyChange={setBusy} onDeleted={onDeleted} />
       </AlertDialogContent>
     </AlertDialog>

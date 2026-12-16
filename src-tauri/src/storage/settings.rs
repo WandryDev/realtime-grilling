@@ -66,6 +66,16 @@ pub const AUDIO_RETENTION: &str = "audioRetention";
 /// «Расшифровки»: days as a string (`"90"`, `"180"`, `"365"`) or `"never"`
 /// for a value an earlier build stored.
 pub const TRANSCRIPT_RETENTION: &str = "transcriptRetention";
+/// «Сохранять расшифровки в файл»: the refined transcript of a call that
+/// ends while it is on is saved by itself (transcript-export design.md,
+/// decision 7).
+pub const TRANSCRIPT_AUTOSAVE: &str = "transcriptAutosave";
+/// «Папка расшифровок»: an absolute path, or `null` for
+/// `~/Grill/Transcripts`.
+pub const TRANSCRIPT_FOLDER: &str = "transcriptFolder";
+/// The card about the first transcript saved by itself was closed. Not on
+/// the settings screen.
+pub const TRANSCRIPT_AUTOSAVE_SEEN: &str = "transcriptAutosaveSeen";
 /// «Тема»: `light`, `dark` or `system` («Как в системе»: the OS appearance,
 /// followed live). Every window and the native title bars follow it.
 pub const THEME: &str = "theme";
@@ -104,6 +114,9 @@ pub const KNOWN_KEYS: &[&str] = &[
     MICROPHONE,
     AUDIO_RETENTION,
     TRANSCRIPT_RETENTION,
+    TRANSCRIPT_AUTOSAVE,
+    TRANSCRIPT_FOLDER,
+    TRANSCRIPT_AUTOSAVE_SEEN,
     THEME,
     AGENT_LIMIT_SESSION,
     AGENT_LIMIT_WEEK,
@@ -157,6 +170,9 @@ pub fn defaults() -> SettingsMap {
             TRANSCRIPT_RETENTION.to_owned(),
             json!(DEFAULT_TRANSCRIPT_RETENTION),
         ),
+        (TRANSCRIPT_AUTOSAVE.to_owned(), json!(true)),
+        (TRANSCRIPT_FOLDER.to_owned(), Value::Null),
+        (TRANSCRIPT_AUTOSAVE_SEEN.to_owned(), json!(false)),
         (THEME.to_owned(), json!(DEFAULT_THEME)),
         (
             AGENT_LIMIT_SESSION.to_owned(),
@@ -230,8 +246,17 @@ fn whole_number(value: &Value) -> Option<i64> {
 
 fn valid_value(key: &str, value: &Value) -> bool {
     match key {
-        ONBOARDING_COMPLETED | LAUNCH_AT_LOGIN | HIDE_ON_SHARE | COMPACT_OVERLAY => {
-            value.is_boolean()
+        ONBOARDING_COMPLETED
+        | LAUNCH_AT_LOGIN
+        | HIDE_ON_SHARE
+        | COMPACT_OVERLAY
+        | TRANSCRIPT_AUTOSAVE
+        | TRANSCRIPT_AUTOSAVE_SEEN => value.is_boolean(),
+        TRANSCRIPT_FOLDER => {
+            value.is_null()
+                || value
+                    .as_str()
+                    .is_some_and(|path| std::path::Path::new(path).is_absolute())
         }
         // Minutes as the frontend stores them (`"10"`), a number, or `"never"`.
         AUTO_END => value.as_str() == Some(NEVER) || whole_number(value).is_some_and(|m| m >= 0),
@@ -298,6 +323,22 @@ pub fn merge_shortcuts(stored: &SettingsMap, mut patch: SettingsMap) -> Settings
 
 pub fn flag(settings: &SettingsMap, key: &str) -> bool {
     settings.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// `transcriptAutosave`; a missing (or unreadable) value is on.
+pub fn transcript_autosave(settings: &SettingsMap) -> bool {
+    settings
+        .get(TRANSCRIPT_AUTOSAVE)
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// `transcriptFolder`; `None` for the default folder.
+pub fn transcript_folder(settings: &SettingsMap) -> Option<std::path::PathBuf> {
+    settings
+        .get(TRANSCRIPT_FOLDER)
+        .and_then(Value::as_str)
+        .map(std::path::PathBuf::from)
 }
 
 /// `theme`; a missing or unknown value is [`DEFAULT_THEME`].
@@ -629,6 +670,46 @@ mod tests {
             transcript_retention_days(&one(TRANSCRIPT_RETENTION, json!("never"))),
             None
         );
+    }
+
+    /// `app-settings`, «Автосохранение расшифровок в настройках».
+    #[test]
+    fn the_transcript_autosave_is_on_into_the_default_folder() {
+        for settings in [defaults(), SettingsMap::new()] {
+            assert!(transcript_autosave(&settings));
+            assert_eq!(transcript_folder(&settings), None);
+            assert!(!flag(&settings, TRANSCRIPT_AUTOSAVE_SEEN));
+        }
+        let absolute = std::env::temp_dir();
+        let chosen = one(TRANSCRIPT_FOLDER, json!(absolute));
+        assert!(validate(&chosen).is_ok());
+        assert_eq!(transcript_folder(&chosen), Some(absolute));
+        assert!(validate(&one(TRANSCRIPT_FOLDER, json!(null))).is_ok());
+        for (key, value) in [
+            (TRANSCRIPT_FOLDER, json!("Grill/Transcripts")),
+            (TRANSCRIPT_FOLDER, json!("~/Grill")),
+            (TRANSCRIPT_FOLDER, json!("")),
+            (TRANSCRIPT_FOLDER, json!(true)),
+            (TRANSCRIPT_AUTOSAVE, json!("true")),
+            (TRANSCRIPT_AUTOSAVE, json!(null)),
+            (TRANSCRIPT_AUTOSAVE_SEEN, json!(1)),
+        ] {
+            assert!(invalid(&one(key, value.clone())), "{key} {value}");
+        }
+
+        // «Удалить всё» brings the defaults back.
+        let mut connection = crate::storage::open_in_memory().unwrap();
+        let patch = SettingsMap::from([
+            (TRANSCRIPT_AUTOSAVE.to_owned(), json!(false)),
+            (TRANSCRIPT_FOLDER.to_owned(), json!(std::env::temp_dir())),
+            (TRANSCRIPT_AUTOSAVE_SEEN.to_owned(), json!(true)),
+        ]);
+        put(&connection, &patch).unwrap();
+        assert!(!transcript_autosave(&get(&connection).unwrap()));
+        let transaction = connection.transaction().unwrap();
+        crate::storage::data::delete_all(&transaction).unwrap();
+        transaction.commit().unwrap();
+        assert_eq!(get(&connection).unwrap(), defaults());
     }
 
     /// Migration 0012 on a version 11 database: the demo `macbook` is «Как

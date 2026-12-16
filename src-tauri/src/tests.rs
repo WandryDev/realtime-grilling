@@ -1287,10 +1287,10 @@ mod acl {
         }
     }
 
-    /// A finished call's records (post-call tasks 3.1–3.4) are reviewed,
-    /// changed and read in the main window only (`post-call.json`), not in
-    /// onboarding.
-    const RECORDS_COMMANDS: [&str; 14] = [
+    /// A finished call's records (post-call tasks 3.1–3.4) and the files of
+    /// its transcript are reviewed, changed, saved and read in the main
+    /// window only (`post-call.json`), not in onboarding.
+    const RECORDS_COMMANDS: [&str; 21] = [
         "summary_build",
         "summary_cancel",
         "calls_overview",
@@ -1305,6 +1305,13 @@ mod acl {
         "calls_search",
         "recording_peaks",
         "call_audio_delete",
+        "transcript_export_get",
+        "transcript_exports_pending",
+        "transcript_export_prepare",
+        "transcript_export_save",
+        "transcript_export_retry",
+        "transcript_refine_retry",
+        "transcript_folder_get",
     ];
 
     #[test]
@@ -1571,6 +1578,13 @@ fn capabilities_match_the_command_list() {
         "calls_search",
         "recording_peaks",
         "call_audio_delete",
+        "transcript_export_get",
+        "transcript_exports_pending",
+        "transcript_export_prepare",
+        "transcript_export_save",
+        "transcript_export_retry",
+        "transcript_refine_retry",
+        "transcript_folder_get",
     ] {
         assert!(
             !floating.iter().any(|command| command == forbidden),

@@ -9,6 +9,8 @@ import type { Value } from "@/bindings";
 
 export const NEVER = "never";
 const PATH_SEPARATOR = /[\\/]/u;
+/** `/…` on macOS, `C:\…` or `\\server\…` on Windows. */
+const ABSOLUTE_PATH = /^(?:\/|[a-z]:[\\/]|\\\\)/iu;
 
 /** A whole number as a string or a number, like `whole_number` in Rust. */
 function wholeNumber(value: Value): number | null {
@@ -60,6 +62,10 @@ const SETTING_CHECKS: Record<string, (value: Value) => boolean> = {
   speechBenchmark: () => true,
   speechModel: oneOf("turbo", "small"),
   theme: oneOf("light", "dark", "system"),
+  transcriptAutosave: isFlag,
+  transcriptAutosaveSeen: isFlag,
+  transcriptFolder: (value) =>
+    value === null || (typeof value === "string" && ABSOLUTE_PATH.test(value)),
   transcriptRetention: oneOf("90", "180", "365", NEVER),
 };
 

@@ -9,7 +9,7 @@
 //! place. A summary built from the live pass before the refined one landed
 //! is read the same way ([`shown`]).
 
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -27,10 +27,12 @@ use super::{
         SegmentMoment, SummaryCard, SummaryCardField, SummaryContent,
     },
     transcript::{self, SHOWN_PASS, TranscriptPass, TranscriptSegment},
+    transcript_exports::{self, ExportState},
 };
 use crate::{
     error::{CommandError, CommandResult},
     events::{Change, DataChanged, Entity},
+    transcript_export::availability::{TranscriptAvailability, availability},
 };
 
 /* Moments */
@@ -563,6 +565,10 @@ pub struct CallOverview {
     /// The audio of every recording was deleted («аудио удалено»); `false`
     /// for a call without recordings.
     pub audio_deleted: bool,
+    /// The transcript was to be saved by itself and is not: the file could
+    /// not be written, or the second pass failed («расшифровка не
+    /// сохранена»).
+    pub export_failed: bool,
 }
 
 /// Every call, or the calls of `project_id`, newest first (as
@@ -605,9 +611,29 @@ pub fn overview(
             pending_proposals: row.get(6)?,
             open_questions: row.get(7)?,
             audio_deleted: recordings > 0 && deleted == recordings,
+            export_failed: false,
         })
     })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let mut calls: Vec<CallOverview> = rows.collect::<Result<_, _>>()?;
+    let failed = not_saved(connection)?;
+    for call in &mut calls {
+        call.export_failed = failed.contains(&call.call_id);
+    }
+    Ok(calls)
+}
+
+/// The calls whose autosave failed. Few calls ever wait, so each is looked
+/// at by the one rule of what can be saved.
+fn not_saved(connection: &Connection) -> CommandResult<HashSet<String>> {
+    let mut calls = HashSet::new();
+    for export in transcript_exports::pending(connection)? {
+        let failed = export.state == ExportState::Failed
+            || availability(connection, &export.call_id)? == TranscriptAvailability::RefineFailed;
+        if failed {
+            calls.insert(export.call_id);
+        }
+    }
+    Ok(calls)
 }
 
 #[cfg(test)]

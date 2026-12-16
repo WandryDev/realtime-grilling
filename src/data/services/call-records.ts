@@ -13,13 +13,8 @@ import {
 } from "@/bindings";
 import { type BackendError, call } from "@/effect/tauri";
 
-import {
-  compareIds,
-  invalid,
-  MockDatabase,
-  type MockTables,
-  notFound,
-} from "./mock-database";
+import { compareIds, invalid, MockDatabase, notFound } from "./mock-database";
+import { recordingsOf } from "./mock-transcripts";
 
 /*
  * What is kept of a finished call besides its summary (post-call
@@ -246,13 +241,6 @@ export function audioUrl(
   return windows
     ? `http://grill-audio.localhost/${path}`
     : `grill-audio://localhost/${path}`;
-}
-
-function recordingsOf(tables: MockTables, callId: string) {
-  return [...tables.recordings.values()]
-    .filter((item) => item.callId === callId)
-    .map((item) => item.recording)
-    .sort((a, b) => a.startedAt - b.startedAt || compareIds(a.id, b.id));
 }
 
 /** Silence between phrases, and how loud a phrase draws. */

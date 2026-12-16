@@ -10,7 +10,13 @@ import { resetIntegrations } from "@/data/integrations";
 import { resetOnboarding } from "@/data/onboarding";
 import { deleteProject, getProjects } from "@/data/projects";
 import { updateSetting, useSettings } from "@/data/settings";
+import {
+  changeTranscriptFolder,
+  revealTranscriptFolder,
+  useTranscriptFolder,
+} from "@/data/transcript-exports";
 import { inTauri } from "@/effect/runtime";
+import { useRevealLabel } from "@/features/onboarding/platform";
 import { routes } from "@/lib/routes";
 
 import { isAbortError, readDataSummary } from "../api";
@@ -37,17 +43,25 @@ async function wipeDemoData() {
 
 /**
  * Settings → Приватность и хранение in the app: the retention periods Rust
- * enforces, and «Очистить всё» with the real summary (`data_summary`),
+ * enforces, the folder the transcripts save themselves into, and «Очистить всё» with the real summary (`data_summary`),
  * which deletes everything and starts the setup again.
  */
 export function PrivacySection() {
   const router = useRouter();
   const values = useSettings();
+  const folder = useTranscriptFolder();
+  const revealLabel = useRevealLabel();
   const nextSignal = useAbortSignal();
   const [summary, setSummary] = useState<DataSummary | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const openDelete = useCallback(() => setDeleteOpen(true), []);
+
+  const revealFolder = useCallback(() => {
+    if (folder) {
+      revealTranscriptFolder(folder.path);
+    }
+  }, [folder]);
 
   useEffect(() => {
     readDataSummary(nextSignal()).then(setSummary, (error: unknown) => {
@@ -85,8 +99,12 @@ export function PrivacySection() {
   return (
     <>
       <PrivacySettings
+        folder={folder}
         onChange={updateSetting}
+        onChangeFolder={changeTranscriptFolder}
         onDeleteAll={openDelete}
+        onRevealFolder={revealFolder}
+        revealLabel={revealLabel}
         summary={summary}
         values={values}
       />
@@ -95,6 +113,7 @@ export function PrivacySection() {
         onOpenChange={setDeleteOpen}
         open={deleteOpen}
         summary={summary ? dataSummaryText(summary) : "Все проекты и звонки"}
+        transcriptFolder={folder?.path}
       />
     </>
   );

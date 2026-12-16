@@ -1,8 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, type Layer, Option, Stream } from "effect";
 import { TestClock } from "effect/testing";
+import { beforeEach } from "vitest";
 
-import type { DataChanged, SummaryProgress } from "@/bindings";
+import type {
+  CallRecording,
+  DataChanged,
+  SummaryProgress,
+  TranscriptRefine,
+  TranscriptSaved,
+} from "@/bindings";
 import {
   charCount,
   DESCRIPTION_MAX_CHARS,
@@ -22,6 +29,13 @@ import { CHANGED_SINCE, ProposalsData } from "@/data/services/proposals";
 import { SettingsData } from "@/data/services/settings";
 import { ProjectSourcesData } from "@/data/services/sources";
 import { MOCK_STAGE_MS, SummaryData } from "@/data/services/summaries";
+import {
+  MOCK_DEFAULT_FOLDER,
+  MOCK_PICKED_FOLDER,
+  MOCK_REFINE_STEP_MS,
+  MOCK_REFINE_STEPS,
+  TranscriptExportData,
+} from "@/data/services/transcript-exports";
 import type { BackendError, BackendErrorKind } from "@/effect/tauri";
 
 /*
@@ -42,7 +56,8 @@ type DataServices =
   | ProjectSourcesData
   | ProposalsData
   | SettingsData
-  | SummaryData;
+  | SummaryData
+  | TranscriptExportData;
 
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -758,6 +773,14 @@ function dataContract(
             yield* failureKind(settings.update({ agentLimitWeek: "85" })),
             "Invalid"
           );
+          // The transcripts' files (transcript-export design.md, decision 7).
+          assert.strictEqual(defaults.transcriptAutosave, true);
+          assert.strictEqual(defaults.transcriptFolder, null);
+          assert.strictEqual(defaults.transcriptAutosaveSeen, false);
+          assert.strictEqual(
+            yield* failureKind(settings.update({ transcriptFolder: "Grill" })),
+            "Invalid"
+          );
           const off = yield* settings.update({ agentLimitSession: "off" });
           assert.strictEqual(off.settings.agentLimitSession, "off");
           yield* settings.completeOnboarding;
@@ -1361,6 +1384,7 @@ function postCallContract(
             {
               audioDeleted: false,
               callId: fresh.id,
+              exportFailed: false,
               openQuestions: 0,
               pendingProposals: 0,
               projectId: project.id,
@@ -1433,6 +1457,248 @@ function postCallContract(
             assert.strictEqual(tables.summaries.has(DEMO_CALL_ID), false);
           })
         )
+    );
+  });
+
+  /**
+   * A call that has just finished with these recordings: copies of the
+   * demo's one, whose second pass is in the given state.
+   */
+  const callWith = Effect.fnUntraced(function* (
+    ...states: CallRecording["transcriptState"][]
+  ) {
+    const { tables } = yield* MockDatabase;
+    const calls = yield* CallsData;
+    const projects = yield* ProjectsData;
+    const project = yield* projects.create({ name: "Ромашка" });
+    const created = yield* calls.create({ projectId: project.id });
+    const [demo] = [...tables.recordings.values()];
+    assert.isDefined(demo);
+    const ids = states.map((transcriptState, index) => {
+      const id = `${created.id}-${index}`;
+      tables.recordings.set(id, {
+        callId: created.id,
+        recording: { ...demo.recording, id, transcriptState },
+      });
+      return id;
+    });
+    const finish = calls.update(created.id, {
+      endedAt: (created.startedAt ?? 0) + 60_000,
+      status: "finished",
+    });
+    return { callId: created.id, finish, recordings: ids };
+  });
+
+  /** The time the second pass of the mock takes. */
+  const refinePass = TestClock.adjust(MOCK_REFINE_STEPS * MOCK_REFINE_STEP_MS);
+
+  /** Starts recording the files the autosave writes. */
+  const recordSaved = Effect.gen(function* () {
+    const seen: TranscriptSaved[] = [];
+    const files = yield* TranscriptExportData;
+    yield* Effect.forkChild(
+      Stream.runForEach(files.saved, (item) =>
+        Effect.sync(() => seen.push(item))
+      ),
+      { startImmediately: true }
+    );
+    return Effect.as(Effect.yieldNow, seen);
+  });
+
+  describe(`${name}: transcript files`, () => {
+    // The mock keeps the settings in localStorage between the layers.
+    beforeEach(() => window.localStorage.clear());
+
+    it.effect("saves a new call by itself once its transcript is refined", () =>
+      run(
+        Effect.gen(function* () {
+          const calls = yield* CallsData;
+          const files = yield* TranscriptExportData;
+          const readSaved = yield* recordSaved;
+          const refining: TranscriptRefine[] = [];
+          yield* Effect.forkChild(
+            Stream.runForEach(files.refining, (item) =>
+              Effect.sync(() => refining.push(item))
+            ),
+            { startImmediately: true }
+          );
+          const { callId, finish, recordings } = yield* callWith("live");
+          assert.strictEqual((yield* files.get(callId)).state, null);
+
+          yield* finish;
+          const waiting = yield* files.get(callId);
+          assert.strictEqual(waiting.state, "waiting");
+          assert.deepStrictEqual(waiting.availability, { kind: "notReady" });
+          const [pending] = (yield* files.pending).calls;
+          assert.strictEqual(pending?.callId, callId);
+          // Without a title the call goes by its project.
+          assert.strictEqual(pending?.title, "Ромашка");
+          assert.deepStrictEqual(pending?.recordings, [
+            { id: recordings[0], refined: false },
+          ]);
+          assert.deepStrictEqual(yield* readSaved, []);
+
+          yield* refinePass;
+          const saved = yield* files.get(callId);
+          assert.strictEqual(saved.state, "saved");
+          assert.strictEqual(saved.fileExists, true);
+          assert.deepStrictEqual(saved.availability, { kind: "ready" });
+          assert.isTrue(saved.path?.startsWith(`${MOCK_DEFAULT_FOLDER}/`));
+          assert.isTrue(saved.path?.endsWith(" Ромашка.md"));
+          assert.deepStrictEqual(yield* readSaved, [
+            { callId, path: saved.path ?? "", title: "Ромашка" },
+          ]);
+          assert.deepStrictEqual(yield* files.pending, {
+            calls: [],
+            savedFolder: "~/Grill/Transcripts",
+          });
+          assert.deepStrictEqual(
+            refining.map((item) => `${item.state} ${item.progress}`),
+            [
+              "refining 0",
+              "refining 25",
+              "refining 50",
+              "refining 75",
+              "done 100",
+            ]
+          );
+
+          // It is written once: a new title changes nothing.
+          yield* calls.update(callId, { title: "Знакомство" });
+          assert.strictEqual((yield* files.get(callId)).path, saved.path);
+          assert.strictEqual((yield* readSaved).length, 1);
+        })
+      )
+    );
+
+    it.effect("saves by itself only the calls finished with it on", () =>
+      run(
+        Effect.gen(function* () {
+          const settings = yield* SettingsData;
+          const files = yield* TranscriptExportData;
+          yield* settings.update({ transcriptAutosave: false });
+          const { callId, finish } = yield* callWith("refined");
+          yield* finish;
+          yield* settings.update({ transcriptAutosave: true });
+          yield* refinePass;
+          const untouched = yield* files.get(callId);
+          assert.strictEqual(untouched.state, null);
+          assert.deepStrictEqual(untouched.availability, { kind: "ready" });
+          // The demo's calls finished before.
+          assert.strictEqual((yield* files.get(DEMO_CALL_ID)).state, null);
+
+          const target = yield* files.prepare(callId);
+          assert.strictEqual(target.folder, MOCK_DEFAULT_FOLDER);
+          assert.isTrue(target.fileName.endsWith(" Ромашка.md"));
+          const path = yield* files.save(callId, `/tmp/${target.fileName}`);
+          const saved = yield* files.get(callId);
+          assert.strictEqual(saved.state, "saved");
+          assert.strictEqual(saved.path, path);
+          // Saved by hand: the card of the first autosave has no folder.
+          assert.strictEqual((yield* files.pending).savedFolder, null);
+        })
+      )
+    );
+
+    it.effect("says why a file was not written and tries again", () =>
+      run(
+        Effect.gen(function* () {
+          const calls = yield* CallsData;
+          const settings = yield* SettingsData;
+          const files = yield* TranscriptExportData;
+          const rowOf = (id: string) =>
+            Effect.map(calls.overview(null), (rows) =>
+              rows.find((row) => row.callId === id)
+            );
+          yield* settings.update({ transcriptFolder: MOCK_PICKED_FOLDER });
+          const { callId, finish } = yield* callWith("refined");
+          yield* finish;
+          yield* refinePass;
+          const failed = yield* files.get(callId);
+          assert.strictEqual(failed.state, "failed");
+          assert.include(failed.error ?? "", MOCK_PICKED_FOLDER);
+          assert.strictEqual((yield* rowOf(callId))?.exportFailed, true);
+          assert.strictEqual((yield* files.pending).calls[0]?.state, "failed");
+
+          yield* files.retry(callId);
+          yield* refinePass;
+          const saved = yield* files.get(callId);
+          assert.strictEqual(saved.state, "saved");
+          assert.strictEqual(saved.error, null);
+          assert.isTrue(saved.path?.startsWith(`${MOCK_PICKED_FOLDER}/`));
+          assert.strictEqual((yield* rowOf(callId))?.exportFailed, false);
+          // Nothing failed: «Повторить» changes nothing.
+          yield* files.retry(callId);
+          assert.deepStrictEqual(yield* files.get(callId), saved);
+        })
+      )
+    );
+
+    it.effect("refines again what the second pass missed, then saves", () =>
+      run(
+        Effect.gen(function* () {
+          const calls = yield* CallsData;
+          const files = yield* TranscriptExportData;
+          const { callId, finish } = yield* callWith("refined", "failed");
+          yield* finish;
+          yield* refinePass;
+          const missed = yield* files.get(callId);
+          assert.strictEqual(missed.state, "waiting");
+          assert.deepStrictEqual(missed.availability, { kind: "refineFailed" });
+          const overview = (yield* calls.overview(null)).find(
+            (row) => row.callId === callId
+          );
+          assert.strictEqual(overview?.exportFailed, true);
+          assert.strictEqual(
+            yield* failureKind(files.save(callId, "/tmp/Звонок.md")),
+            "Invalid"
+          );
+
+          yield* files.refineRetry(callId);
+          assert.deepStrictEqual((yield* files.get(callId)).availability, {
+            kind: "notReady",
+          });
+          yield* refinePass;
+          assert.strictEqual((yield* files.get(callId)).state, "saved");
+        })
+      )
+    );
+
+    it.effect("forgets the file of a deleted call and a deleted audio", () =>
+      run(
+        Effect.gen(function* () {
+          const calls = yield* CallsData;
+          const files = yield* TranscriptExportData;
+          const records = yield* CallRecordsData;
+          const { tables } = yield* MockDatabase;
+          const { callId, finish } = yield* callWith("failed");
+          yield* finish;
+          // Without its audio the refined transcript never comes: no error.
+          yield* records.deleteAudio(callId);
+          yield* refinePass;
+          const gone = yield* files.get(callId);
+          assert.deepStrictEqual(gone.availability, {
+            kind: "unavailable",
+            reason: "audioDeleted",
+          });
+          assert.strictEqual(gone.state, null);
+          assert.strictEqual(
+            yield* failureKind(files.refineRetry(callId)),
+            "Invalid"
+          );
+
+          const other = yield* callWith("refined");
+          yield* other.finish;
+          yield* refinePass;
+          assert.strictEqual((yield* files.get(other.callId)).state, "saved");
+          yield* calls.remove(other.callId);
+          assert.strictEqual(tables.transcriptExports.has(other.callId), false);
+          assert.strictEqual(
+            yield* failureKind(files.get(other.callId)),
+            "NotFound"
+          );
+        })
+      )
     );
   });
 

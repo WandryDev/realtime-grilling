@@ -51,6 +51,12 @@ export interface SettingsValues {
    */
   speechBenchmark: Partial<Record<string, StoredBenchmark>>;
   theme: string;
+  /** «Сохранять расшифровки в файл»: new calls, by itself. */
+  transcriptAutosave: boolean;
+  /** The card about the first file saved by itself was closed; no control. */
+  transcriptAutosaveSeen: boolean;
+  /** An absolute path; `null`: `Grill/Transcripts` in the home folder. */
+  transcriptFolder: string | null;
   /** Days, "90" | "180" | "365", or "never". */
   transcriptRetention: string;
 }
@@ -93,6 +99,9 @@ export const DEFAULT_SETTINGS: SettingsValues = {
   shortcuts: DEFAULT_SHORTCUTS,
   speechBenchmark: {},
   theme: "light",
+  transcriptAutosave: true,
+  transcriptAutosaveSeen: false,
+  transcriptFolder: null,
   transcriptRetention: "180",
 };
 

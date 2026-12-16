@@ -12,6 +12,7 @@ import { ProposalsData } from "./proposals";
 import { SettingsData } from "./settings";
 import { ProjectSourcesData } from "./sources";
 import { SummaryData } from "./summaries";
+import { TranscriptExportData } from "./transcript-exports";
 
 /*
  * The data services as one layer per environment, for `src/effect/runtime.ts`
@@ -30,7 +31,8 @@ export const DataLayerTauri = Layer.mergeAll(
   ProjectSourcesData.layerTauri,
   ProposalsData.layerTauri,
   SettingsData.layerTauri,
-  SummaryData.layerTauri
+  SummaryData.layerTauri,
+  TranscriptExportData.layerTauri
 );
 
 export const DataLayerMock = Layer.mergeAll(
@@ -44,5 +46,6 @@ export const DataLayerMock = Layer.mergeAll(
   ProjectSourcesData.layerMock,
   ProposalsData.layerMock,
   SettingsData.layerMock,
-  SummaryData.layerMock
+  SummaryData.layerMock,
+  TranscriptExportData.layerMock
 ).pipe(Layer.provideMerge(MockDatabase.layer));

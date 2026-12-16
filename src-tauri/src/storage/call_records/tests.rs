@@ -2,6 +2,7 @@ use super::{testing::*, *};
 use crate::storage::{
     DATABASE_FILE, MIGRATIONS,
     call_state::{self, QuestionAction, TaskCardDecision, ValidatedOp, ValidatedPatch},
+    calls::CallStatus,
     open, open_in_memory,
     transcript::TranscriptChannel::{Me, Others},
 };
@@ -605,6 +606,7 @@ fn the_overview_counts_what_the_history_shows() {
             pending_proposals: 0,
             open_questions: 1,
             audio_deleted: false,
+            export_failed: false,
         }]
     );
     let id = summary(&fx.connection, &fx.call, "TL;DR", "Пункт", "Факт", &fx.said);
@@ -633,6 +635,41 @@ fn the_overview_counts_what_the_history_shows() {
     recordings::mark_audio_deleted(&fx.connection, &fx.second, 1).unwrap();
     assert!(overview(&fx.connection, None).unwrap()[0].audio_deleted);
     assert!(overview(&fx.connection, Some("nope")).unwrap().is_empty());
+}
+
+/// `call-history`, «Файл не записался»: a failed write and a failed second
+/// pass of a call that waits are marked, nothing else of the file is.
+#[test]
+fn the_overview_marks_a_transcript_that_was_not_saved() {
+    let fx = two_recordings(open_in_memory().unwrap());
+    let marked = || overview(&fx.connection, None).unwrap()[0].export_failed;
+    let pass = |state| {
+        for id in [&fx.first, &fx.second] {
+            recordings::set_transcript_state(&fx.connection, id, state).unwrap();
+        }
+    };
+    let set = |status| {
+        let patch = calls::CallUpdate {
+            status: Some(status),
+            ..calls::CallUpdate::default()
+        };
+        calls::update(&fx.connection, &fx.call, patch).unwrap();
+    };
+    set(CallStatus::Finishing);
+    pass(TranscriptState::Failed);
+    assert!(!marked(), "the call does not wait");
+
+    set(CallStatus::Finished);
+    assert!(marked(), "the second pass failed");
+    pass(TranscriptState::Refining);
+    assert!(!marked(), "it runs again");
+
+    transcript_exports::fail(&fx.connection, &fx.call, "Папка не найдена").unwrap();
+    assert!(marked(), "the file was not written");
+    transcript_exports::retry(&fx.connection, &fx.call).unwrap();
+    assert!(!marked());
+    transcript_exports::autosaved(&fx.connection, &fx.call, "/a.md").unwrap();
+    assert!(!marked(), "saved");
 }
 
 /// A card field that rests on a finding of the slow loop is the project's

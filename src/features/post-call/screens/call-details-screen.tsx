@@ -24,6 +24,10 @@ import {
   TranscriptTurn,
 } from "../components/transcript";
 import {
+  type TranscriptFileActions,
+  TranscriptFileCard,
+} from "../components/transcript-file";
+import {
   CALL_QUESTIONS,
   type CallQuestion,
   RECORDING,
@@ -33,6 +37,7 @@ import {
   type TranscriptTurnData,
 } from "../mock";
 import type { TranscriptMoment } from "../moment";
+import type { TranscriptFileState } from "../transcript-file";
 
 /*
  * "06 Детали звонка": the transcript with the player. `momentId` is a
@@ -175,9 +180,16 @@ function SectionTurns({
   return blocks;
 }
 
-/** The questions of the call (when it had any) and its recording. */
+/** The card «Файл расшифровки» (app): its state and what the buttons do. */
+export interface TranscriptFile extends TranscriptFileActions {
+  revealLabel?: string;
+  state: TranscriptFileState;
+}
+
+/** The questions of the call (when it had any), its file and recording. */
 function DetailsAside({
   activeQuestionId,
+  file,
   onDeleteRecording,
   onSelectQuestion,
   questions,
@@ -185,6 +197,7 @@ function DetailsAside({
   recordingDescription,
 }: {
   activeQuestionId?: string;
+  file?: TranscriptFile;
   onDeleteRecording?: () => void;
   onSelectQuestion?: (questionId: string) => void;
   questions: CallQuestion[];
@@ -201,8 +214,11 @@ function DetailsAside({
           questions={questions}
         />
       ) : null}
+      {file ? (
+        <TranscriptFileCard className={asked ? "mt-5" : undefined} {...file} />
+      ) : null}
       <RecordingCard
-        className={asked ? "mt-5" : undefined}
+        className={asked && !file ? "mt-5" : undefined}
         deleted={recordingDeleted}
         description={recordingDescription}
         onDelete={onDeleteRecording}
@@ -215,6 +231,7 @@ export function CallDetailsScreen({
   activeTopic,
   className,
   dialog,
+  file,
   moment: momentProp,
   momentId,
   notice,
@@ -234,6 +251,8 @@ export function CallDetailsScreen({
   activeTopic?: string;
   className?: string;
   dialog?: "delete-recording";
+  /** Nothing is shown about the file without it. */
+  file?: TranscriptFile;
   /** Resolved moment (app); wins over `momentId`. `null` hides it. */
   moment?: TranscriptMoment | null;
   momentId?: string;
@@ -277,6 +296,7 @@ export function CallDetailsScreen({
       aside={
         <DetailsAside
           activeQuestionId={moment?.questionId}
+          file={file}
           onDeleteRecording={onDeleteRecording}
           onSelectQuestion={onSelectQuestion}
           questions={questions}

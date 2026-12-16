@@ -6,6 +6,7 @@ import type {
   RecordingsInfo,
   SpeechModel,
   SubscriptionLimitView,
+  TranscriptFolder,
   UpdateStatus,
 } from "@/bindings";
 import type { StoredBenchmark } from "@/data/settings";
@@ -317,6 +318,13 @@ export const TRANSCRIPT_RETENTION: SelectOption[] = [
   { label: "Через год", value: "365" },
   { label: "Не удалять", value: "never" },
 ];
+
+/** The folder the transcripts save themselves into, as Rust reports it. */
+export const TRANSCRIPT_FOLDER: TranscriptFolder = {
+  exists: true,
+  isDefault: true,
+  path: "/Users/manager/Grill/Transcripts",
+};
 
 /** What «Удалить всё» deletes in the demo. */
 export const DATA_SUMMARY: DataSummary = {

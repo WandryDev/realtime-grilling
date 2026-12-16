@@ -7,6 +7,11 @@ import { ProposalsReviewScreen } from "@/features/post-call/screens/proposals-re
 import { TaskCardsScreen } from "@/features/post-call/screens/task-cards-screen";
 import { SummaryGrillLimitDemo } from "../_components/limit-demos";
 import { ScreenFlow, ScreenFrame } from "../_components/screen-frame";
+import {
+  SAVED_FILE,
+  TranscriptFileStates,
+  TranscriptToastStates,
+} from "../_components/transcript-file-demos";
 
 export const metadata: Metadata = {
   title: "Grill, после звонка",
@@ -23,6 +28,12 @@ const NOTES = {
     "Клик по вопросу справа (или по таймкоду в итогах и карточках) → расшифровка плавно прокручивается, момент подсвечивается светло-оранжевым на 4 секунды, плеер встаёт на это время.",
     "«Удалить запись» в карточке справа → диалог подтверждения (07).",
   ].join(" "),
+  file: [
+    "Карточка «Файл расшифровки» над карточкой записи. В файл уходит только точная расшифровка: пока второй проход идёт, карточка показывает его процент.",
+    "Файл сохраняется сам в папку из настроек, «Сохранить в файл» открывает системный диалог. Удалить файл Grill не предлагает.",
+  ].join(" "),
+  fileToasts:
+    "Внизу справа главного окна, на любой странице. Уточнение можно свернуть крестиком до результата, успех уходит сам, ошибка и первое автосохранение ждут, пока их закроют.",
   history: [
     "Проект в сайдбаре → список его звонков по месяцам. «Все звонки» → тот же список по всем проектам, пилюли сверху фильтруют по проекту.",
     "В строке: дата и время, темы, участники, счётчик открытых вопросов и длительность. Оранжевая плашка «4 предложения» есть, пока ревью не закончено.",
@@ -86,6 +97,9 @@ const SCREENS = [
     id: "details-moment",
     title: "06 Детали звонка — переход к моменту вопроса",
   },
+  { id: "details-file", title: "06 Детали звонка — расшифровка сохранена" },
+  { id: "details-file-states", title: "06 Файл расшифровки — все состояния" },
+  { id: "details-file-toasts", title: "06 Файл расшифровки — тосты" },
   { id: "details-delete", title: "07 Мини-флоу — удаление записи звонка" },
 ];
 
@@ -204,6 +218,32 @@ export default function PostCallScreensPage() {
         width={WIDTH}
       >
         <CallDetailsScreen className="size-full" momentId="phone" />
+      </ScreenFrame>
+      <ScreenFrame
+        height={HEIGHT}
+        id="details-file"
+        note={NOTES.file}
+        title={titleOf("details-file")}
+        width={WIDTH}
+      >
+        <CallDetailsScreen className="size-full" file={{ state: SAVED_FILE }} />
+      </ScreenFrame>
+      <ScreenFrame
+        height="auto"
+        id="details-file-states"
+        title={titleOf("details-file-states")}
+        width={WIDTH}
+      >
+        <TranscriptFileStates />
+      </ScreenFrame>
+      <ScreenFrame
+        height="auto"
+        id="details-file-toasts"
+        note={NOTES.fileToasts}
+        title={titleOf("details-file-toasts")}
+        width={WIDTH}
+      >
+        <TranscriptToastStates />
       </ScreenFrame>
       <ScreenFrame
         height={HEIGHT}

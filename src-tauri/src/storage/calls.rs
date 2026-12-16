@@ -5,7 +5,7 @@ use specta::Type;
 
 use super::{
     json::{self, Json},
-    new_id, now_ms, people, projects,
+    new_id, now_ms, people, projects, transcript_exports,
 };
 use crate::{
     error::{CommandError, CommandResult},
@@ -226,6 +226,8 @@ pub fn update(
     patch: CallUpdate,
 ) -> CommandResult<(Call, Vec<DataChanged>)> {
     let current = get(connection, id)?;
+    let finishes =
+        current.status != CallStatus::Finished && patch.status == Some(CallStatus::Finished);
     let started_at = patch.started_at.unwrap_or(current.started_at);
     let ended_at = patch.ended_at.unwrap_or(current.ended_at);
     check_times(started_at, ended_at)?;
@@ -254,7 +256,11 @@ pub fn update(
         call.project_id.as_deref(),
         Change::Updated,
     );
-    Ok((call, vec![event]))
+    let mut events = vec![event];
+    if finishes {
+        events.extend(transcript_exports::wait(connection, id)?);
+    }
+    Ok((call, events))
 }
 
 /// Applies an RFC 7386 merge patch to the call's `summary` inside the
@@ -413,9 +419,12 @@ pub fn last_setup(connection: &Connection) -> CommandResult<CallSetup> {
 /// At start, after the interrupted recordings are marked (decision 9): a
 /// call still `live` or `finishing` was left by a crash or a quit and
 /// becomes `finished`, ending when its last recording ended (at its start
-/// without recordings). Returns the ids it changed.
+/// without recordings). Its transcript waits to be saved like that of any
+/// other call that ends: in one transaction, or a crash in between would
+/// leave a finished call nothing ever saves. Returns the ids it changed.
 pub fn finish_stale(connection: &Connection, now: i64) -> CommandResult<Vec<String>> {
-    let mut statement = connection.prepare(
+    let transaction = connection.unchecked_transaction()?;
+    let mut statement = transaction.prepare(
         "UPDATE calls
             SET status = 'finished',
                 ended_at = coalesce(
@@ -427,9 +436,12 @@ pub fn finish_stale(connection: &Connection, now: i64) -> CommandResult<Vec<Stri
     )?;
     let rows = statement.query_map([now], |row| row.get(0))?;
     let finished: Vec<String> = rows.collect::<Result<_, _>>()?;
+    drop(statement);
     for id in &finished {
-        super::analytics::call(connection, id, now)?;
+        super::analytics::call(&transaction, id, now)?;
+        transcript_exports::wait(&transaction, id)?;
     }
+    transaction.commit()?;
     Ok(finished)
 }
 

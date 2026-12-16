@@ -16,6 +16,7 @@ import { Spinner } from "./spinner"
  *   leaves on its own after the timeout
  * - error: red "!", a gray action ("Повторить") and a cross
  * - info: gray "i" and a cross
+ * - any toast without a timer (`timeout: 0`) has a cross next to its action
  * Toasts live in a polite live region (Base UI Viewport); `priority: "high"`
  * makes one announce assertively.
  *
@@ -269,9 +270,11 @@ function ToastList() {
 
   return toasts.map((toastItem) => {
     const hasAction = Boolean(toastItem.actionProps?.children)
-    // Errors stay until dismissed, so they always get a cross; an undo toast
-    // times out on its own and keeps only its action.
-    const showClose = !hasAction || toastItem.type === "error"
+    // Errors and toasts without a timer stay until dismissed, so they always
+    // get a cross; an undo toast times out on its own and keeps only its
+    // action.
+    const showClose =
+      !hasAction || toastItem.type === "error" || toastItem.timeout === 0
 
     return (
       <Toast key={toastItem.id} toast={toastItem}>

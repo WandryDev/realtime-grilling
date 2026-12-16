@@ -25,6 +25,7 @@ use crate::{
         builds::{Stop, SummaryBuilds},
         run as summary_run,
     },
+    transcript_export,
 };
 
 struct AppCallHost<R: Runtime> {
@@ -100,6 +101,10 @@ impl<R: Runtime> CallHost for AppCallHost<R> {
         if let Some(builds) = self.app.try_state::<SummaryBuilds>() {
             builds.stop(call_id, Stop::Aborted);
         }
+    }
+
+    fn call_finished(&self, _call_id: &str) {
+        transcript_export::wake(&self.app);
     }
 }
 
